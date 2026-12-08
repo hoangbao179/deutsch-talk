@@ -1,54 +1,41 @@
 <!doctype html>
-<html lang="vi">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deutsch Talk</title><link rel="stylesheet" href="/style.css">
-<script src="/audio-core.js" defer></script><script src="/app.js" defer></script>
-</head>
-<body><main>
-<header><p class="eyebrow">GEM · SPEAKING LAB</p><h1>Deutsch Talk</h1><p>Hội thoại tiếng Đức / tiếng Anh · AI Local</p></header>
-<p id="connection" role="status">Đang kiểm tra AI local…</p>
-<section class="panel settings" aria-label="Cài đặt">
-<label>Ngôn ngữ hội thoại <select id="language"><option value="de">Tiếng Đức · Deutsch</option><option value="en">Tiếng Anh · English</option></select></label>
-<label>Trình độ <select id="level"><option>A1</option><option>A2</option><option>B1</option></select></label>
-<label>Chế độ <select id="mode"><option value="manual">Manual · Bấm để thu / dừng</option><option value="auto">Auto Conversation · Tự kết thúc lượt</option></select></label>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deutsch Talk</title><link rel="stylesheet" href="/style.css"><script src="/audio-core.js" defer></script><script src="/app.js" defer></script></head>
+<body><main class="voice-chat">
+<header class="topbar"><div><h1>Deutsch Talk</h1><p id="connection" class="connection" role="status">Đang kiểm tra AI Local…</p></div><button id="settingsToggle" class="quiet" type="button" aria-expanded="false" aria-controls="settingsPanel">⚙ Settings</button></header>
+<div class="language-bar"><label for="language">Hội thoại</label><select id="language"><option value="de">Tiếng Đức · Deutsch</option><option value="en">Tiếng Anh · English</option></select></div>
+<section class="chat-surface" aria-label="Hội thoại"><div id="chat" role="log" aria-live="polite"></div></section>
+<footer class="voice-dock">
+<p id="status" role="status">Nhấn microphone để bắt đầu nói chuyện.</p>
+<canvas id="waveform" width="800" height="52" aria-label="Waveform microphone thật"></canvas>
+<div class="voice-actions"><button id="cancel" class="quiet" type="button">Dừng</button><button id="talk" class="talk-button" type="button" aria-label="Bắt đầu nói chuyện"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="textToggle" class="quiet" type="button" aria-expanded="false" aria-controls="textComposer">Nhập text</button></div>
+<form id="textComposer" class="text-composer" hidden><label class="sr-only" for="transcript">Câu trả lời của bạn</label><textarea id="transcript" rows="2" maxlength="1000" placeholder="Ich lerne Deutsch…"></textarea><button id="send" class="primary" type="submit">Gửi</button></form>
+</footer>
+<section id="settingsPanel" class="settings-panel" aria-label="Settings" hidden>
+<div class="section-title"><h2>Settings</h2><button id="settingsClose" class="quiet" type="button">Đóng</button></div>
 <label>Microphone <select id="mic"><option value="">Thiết bị mặc định</option></select></label>
 <button id="permission" type="button">Cấp quyền / làm mới mic</button>
-<label>Giọng AI <select id="voice"><option value="">Đang tìm giọng đọc…</option></select></label>
+<a class="button-link primary" href="/mic-test">Test microphone · thu 5 giây</a>
+<p class="hint">Nếu bản thu nghe im lặng, hãy dùng bài test độc lập trước. Không có dữ liệu nào được gửi cho AI trong bài test.</p>
+<label>Trình độ <select id="level"><option>A1</option><option>A2</option><option>B1</option></select></label>
+<label>Giọng đọc <select id="voice"><option value="">Đang tìm giọng…</option></select></label>
 <label class="check"><input id="autoplay" type="checkbox" checked> Tự phát giọng AI</label>
-<label class="check"><input id="autosend" type="checkbox" checked> Tự gửi transcript cho AI</label>
-<label class="check"><input id="previewFirst" type="checkbox" checked> Manual: nghe lại trước khi gửi Whisper</label>
+<button id="replay" type="button">Nghe lại AI</button><button id="mute" type="button">Dừng giọng AI</button>
 <button id="reset" type="button">Hội thoại mới</button>
-</section>
-<section class="panel" aria-label="Tín hiệu microphone">
-<div class="heading"><h2>Microphone trực tiếp</h2><span id="state">IDLE</span></div>
-<p id="micStatus">Microphone chưa bật</p>
-<canvas id="waveform" width="800" height="110" aria-label="Waveform tín hiệu microphone thật"></canvas>
-<label>Mức đầu vào (−80 đến 0 dBFS) <meter id="inputLevel" min="0" max="1" value="0">0</meter></label>
-<div class="heading"><span id="speechStatus">Không thu âm</span><span id="timer">0.0s</span></div>
-<p class="note">Waveform hiển thị tín hiệu thật với độ phóng đại ×8. RMS / peak trong debug giữ giá trị đo gốc. Mic không được nối ra loa.</p>
-<div class="vad-settings">
+<details><summary>Thu âm thủ công / Debug</summary>
+<label>Chế độ <select id="mode"><option value="auto" selected>Auto · tự kết thúc lượt</option><option value="manual">Manual · thu thủ công</option></select></label>
+<div class="buttons"><button id="record" type="button">Bắt đầu thu Manual</button><button id="stop" type="button" disabled>Kết thúc lượt Manual</button><button id="autoStart" type="button">Bắt đầu Auto</button></div>
+<label class="check"><input id="micProcessing" type="checkbox" checked> Xử lý mic: echo / noise / gain</label>
+<label class="check"><input id="autosend" type="checkbox" checked> Manual: tự gửi transcript cho AI</label>
+<label class="check"><input id="previewFirst" type="checkbox" checked> Manual: nghe lại trước khi gửi Whisper</label>
+<p id="micStatus" class="hint">Microphone chưa bật</p><meter id="inputLevel" min="0" max="1" value="0">0</meter><p><span id="speechStatus">Không thu âm</span> · <span id="timer">0.0s</span> · <span id="state">IDLE</span></p>
 <label>Ngưỡng nói (dBFS) <input id="threshold" type="number" value="-42" min="-65" max="-15" step="1"></label>
-<label>Im lặng để kết thúc (ms) <input id="silence" type="number" value="1800" min="1000" max="4000" step="100"></label>
+<label>Khoảng im lặng (ms) <input id="silence" type="number" value="1800" min="1000" max="4000" step="100"></label>
 <button id="calibrate" type="button" disabled>Hiệu chuẩn nền · im lặng 1,5s</button>
-</div>
-</section>
-<section class="panel"><div class="heading"><h2>Hội thoại</h2><span id="metrics">Chưa có số liệu</span></div><div id="chat" role="log" aria-label="Nội dung hội thoại" aria-live="polite"></div></section>
-<section class="panel controls">
-<p id="status" role="status">Cấp quyền microphone hoặc nhập câu trả lời.</p>
-<div class="buttons"><button id="record" class="primary" type="button">Bắt đầu nói · Manual</button><button id="stop" type="button" disabled>Kết thúc lượt nói</button><button id="autoStart" class="primary" type="button">Bắt đầu Auto Conversation</button><button id="cancel" type="button">Tắt mic / dừng hội thoại</button><button id="replay" type="button">Nghe lại AI</button><button id="mute" type="button">Dừng giọng AI</button></div>
 <div class="recording-preview"><p id="clipInfo">Chưa có bản thu.</p><audio id="audioPreview" controls preload="metadata" hidden></audio><div class="buttons"><button id="preview" type="button" disabled>Nghe lại bản thu</button><button id="transcribe" type="button" disabled>Gửi bản thu đến Whisper</button></div></div>
-<label for="transcript">Nội dung gửi AI (có thể chỉnh sửa; transcript Whisper gốc được giữ riêng trong hội thoại)</label>
-<textarea id="transcript" rows="3" maxlength="1000" placeholder="Ich lerne Deutsch…"></textarea>
-<button id="send" class="primary" type="button">Gửi câu trả lời</button>
-<p class="note">Manual giữ bản thu trong RAM để nghe lại trước khi gửi. Auto tự gửi một lượt sau ít nhất 400ms tín hiệu trên ngưỡng, giữ 400ms pre-roll, dừng khi im lặng 1.800ms (có thể chỉnh) hoặc tối đa 25 giây. Khi AI nói, microphone tắt. Live transcript chưa bật; chỉ transcript cuối lượt được gửi AI.</p>
-<label class="check"><input id="debug" type="checkbox"> Bật bảng chẩn đoán audio</label>
-<div id="debugPanel" hidden>
-<p class="note">Thông số được đo trên thiết bị đang mở trang; không log nội dung hội thoại hay audio xuống server. RMS-based VAD là phép đo mức tín hiệu, không chứng minh đó là lời nói. Nếu ngưỡng quá cao, giảm số dBFS hoặc hiệu chuẩn nền.</p>
-<pre id="debugData" tabindex="0" aria-label="Thông số audio và request"></pre>
-<label class="check"><input id="confirmedSpeech" type="checkbox"> Tôi đã nghe lại bản thu và xác nhận có lời nói</label>
-<button id="retryNoVad" type="button" disabled>Debug: thử lại đúng bản thu, không VAD</button>
-</div>
-<p class="note">Whisper và Qwen chạy local; giọng đọc dùng trình duyệt/OS và có thể là voice online. Không nhập dữ liệu cá nhân. Audio preview được xóa khi thay bản thu, reset hoặc đóng trang.</p>
+<p id="metrics" class="hint">Chưa có số liệu</p>
+<label class="check"><input id="debug" type="checkbox"> Hiện thông số chẩn đoán</label>
+<div id="debugPanel" hidden><pre id="debugData"></pre><label class="check"><input id="confirmedSpeech" type="checkbox"> Tôi đã nghe bản thu và xác nhận có lời nói</label><button id="retryNoVad" type="button" disabled>Thử lại bản thu không VAD</button></div>
+<p class="hint">Chỉ transcript cuối lượt được gửi AI. Audio ở RAM; không lưu bản thu xuống ổ đĩa. Waveform ×8 để dễ nhìn, số đo debug là giá trị gốc.</p>
+</details>
 </section>
 </main></body></html>

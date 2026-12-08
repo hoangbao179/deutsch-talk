@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test microphone · Deutsch Talk</title><link rel="stylesheet" href="/style.css"><script src="/audio-core.js" defer></script><script src="/mic-check.js" defer></script></head>
+<body><main class="mic-lab">
+<header class="topbar"><div><a href="/" class="back-link">← Deutsch Talk</a><h1>Test microphone</h1></div></header>
+<p class="intro">Chọn đúng mic, thu 5 giây rồi nghe lại. Bài test này chỉ chạy trên trình duyệt, không dùng Whisper, AI, TTS hoặc VAD và không gửi bản thu đi đâu.</p>
+<section class="card lab-controls">
+<button id="labPermission" type="button">1. Cấp quyền / làm mới mic</button>
+<label>2. Microphone cụ thể <select id="labDevice"><option value="">Chọn microphone…</option></select></label>
+<label class="check"><input id="labProcessing" type="checkbox"> Bật xử lý âm thanh (echo / noise / gain) để so sánh</label>
+<p class="hint">Mặc định tắt xử lý để kiểm tra nguồn thu gốc. Chỉ đổi lựa chọn này giữa hai lần thu.</p>
+<p id="labActual" class="device-name">Chưa mở microphone.</p>
+<canvas id="labWave" width="800" height="100" aria-label="Waveform microphone thật"></canvas>
+<label>Mức tín hiệu thật <meter id="labLevel" min="0" max="1" value="0">0</meter></label>
+<div class="lab-actions"><button id="labRecord" class="primary" type="button" disabled>3. Thu thử 5 giây</button><button id="labStop" type="button" disabled>Dừng</button><span id="labTimer">0.0s</span></div>
+<p id="labStatus" role="status">Cấp quyền và chọn microphone để bắt đầu.</p>
+</section>
+<section class="card">
+<p id="labClip">Chưa có bản thu. Dung lượng và thời lượng không chứng minh đã thu được tiếng nói.</p>
+<audio id="labAudio" controls preload="metadata" hidden></audio>
+<button id="labPlay" type="button" disabled>Nghe lại · bật âm lượng bản thu</button>
+<p id="labResult" role="status">Chưa có kết quả đo.</p>
+<p class="hint">Nếu player phát nhưng không nghe gì, xem kết quả PCM bên dưới. Nếu PCM có tín hiệu mà vẫn im lặng, kiểm tra loa/tai nghe, tab hoặc âm lượng hệ điều hành.</p>
+</section>
+<details class="card"><summary>Thông số thực tế</summary><pre id="labDebug"></pre></details>
+<p class="hint">Waveform được phóng đại ×8 để dễ nhìn. RMS/peak là giá trị đo gốc. Audio chỉ nằm trong RAM và được xóa khi thu lại hoặc rời trang.</p>
+</main></body></html>

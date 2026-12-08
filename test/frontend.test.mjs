@@ -8,10 +8,10 @@ async function browser(){
  const elements=new Map(),tracks=[],constraints=[],calls=[],recorders=[],contexts=[],worklets=[],utterances=[],revoked=[];
  let now=0,serial=0,amplitude=0;const timers=new Map(),frames=new Map();
  function element(id=''){
-  const values={level:'A1',language:'de',mode:'manual',threshold:'-42',silence:'1800'};
-  return {id,value:values[id]||'',checked:['autoplay','autosend','previewFirst'].includes(id),disabled:false,textContent:'',children:[],options:[],width:800,height:110,hidden:false,
+  const values={level:'A1',language:'de',mode:'auto',threshold:'-42',silence:'1800'};
+  return {id,value:values[id]||'',checked:['autoplay','autosend','previewFirst','micProcessing'].includes(id),disabled:false,textContent:'',children:[],options:[],width:800,height:110,hidden:false,
    append(...xs){this.children.push(...xs);},replaceChildren(...xs){this.children=xs;this.options=xs;},add(x){this.options.push(x);},get length(){return this.options.length;},
-   pause(){this.paused=true;},load(){},removeAttribute(key){delete this[key];},async play(){this.paused=false;this.onplay?.();},getContext(){return {clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};}};
+   setAttribute(key,value){this[key]=value;},focus(){this.focused=true;},pause(){this.paused=true;},load(){},removeAttribute(key){delete this[key];},async play(){this.paused=false;this.onplay?.();},getContext(){return {clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};}};
  }
  const get=id=>{if(!elements.has(id))elements.set(id,element(id));return elements.get(id);};
  class Recorder{
@@ -50,7 +50,7 @@ test('manual previews exact selected mic audio before STT, preserving original a
  b.get('stop').onclick();await b.recorders[0].done;await settle();assert.equal(b.tracks[1].stops,1);assert.equal(b.contexts[0].state,'closed');
  assert.equal(b.calls.filter(c=>c.path.startsWith('/api/transcribe')).length,0);
  await b.get('preview').onclick();await b.get('transcribe').onclick();
- const original=b.get('chat').children.find(x=>x.children[0]?.textContent==='Whisper · nhận diện nguyên văn');assert.equal(original.children[1].textContent,'Ich lernen Deutsch.');
+ const original=b.get('chat').children.find(x=>x.children[0]?.textContent==='Bạn');assert.equal(original.children[1].textContent,'Ich lernen Deutsch.');
  b.get('transcript').value='Ich lerne jeden Tag Deutsch.';await b.get('send').onclick();assert.equal(original.children[1].textContent,'Ich lernen Deutsch.');
  assert.equal(JSON.parse(b.calls.find(c=>c.path==='/api/chat').opts.body).text,'Ich lerne jeden Tag Deutsch.');
  await b.get('reset').onclick();assert.equal(vm.runInContext('history.length',b.context),1);assert.equal(b.revoked.length,1);
@@ -79,17 +79,20 @@ test('auto ignores silence and short noise, preserves pre-roll, waits through he
  const clip=vm.runInContext('lastClip',b.context);assert.equal(clip.blob.type,'audio/wav');assert.ok(clip.durationMs>=400+512+1000+512+1800);
  assert.equal(b.tracks[0].stops,1);await b.get('cancel').onclick();await b.advance(1000);assert.equal(b.tracks.length,1);assert.equal(b.contexts[0].state,'closed');
 });
-test('auto does not open mic until TTS ends and cancellation prevents any late restart',async()=>{
- const b=await browser();voices(b);b.get('mode').value='auto';const start=b.get('autoStart').onclick();await settle();
- assert.equal(b.state(),'SPEAKING');assert.equal(b.tracks.length,0);b.utterances[0].onstart();b.utterances[0].onend();await start;await b.advance(350);
- assert.equal(b.state(),'LISTENING');await b.pcm(.03,600);await b.pcm(0,1900);assert.equal(b.state(),'SPEAKING');assert.equal(b.tracks[0].stops,1);
- const utterance=b.utterances.at(-1);await b.get('cancel').onclick();utterance.onend();await b.advance(1000);assert.equal(b.tracks.length,1);assert.equal(b.state(),'CANCELLED');
+test('one main mic click listens first, then waits for reply TTS before rearming',async()=>{
+ const b=await browser();voices(b);await b.get('talk').onclick();
+ assert.equal(b.state(),'LISTENING');assert.equal(b.utterances.length,0);
+ await b.pcm(.03,600);await b.pcm(0,1900);assert.equal(b.state(),'SPEAKING');assert.equal(b.tracks[0].stops,1);
+ const utterance=b.utterances.at(-1);utterance.onstart();utterance.onend();await settle();await b.advance(350);
+ assert.equal(b.state(),'LISTENING');assert.equal(b.tracks.length,2);
+ await b.get('cancel').onclick();utterance.onend();await b.advance(1000);assert.equal(b.tracks.length,2);assert.equal(b.state(),'CANCELLED');
 });
 test('TTS failure or blocked autoplay unlocks auto and closes audio context',async()=>{
  for(const blocked of [false,true]){
-  const b=await browser();voices(b);b.get('mode').value='auto';const pending=b.get('autoStart').onclick();await settle();
-  if(blocked)await b.advance(5000);else b.utterances[0].onerror({error:'not-allowed'});
-  await pending;await settle();assert.equal(b.state(),'ERROR');assert.equal(b.get('send').disabled,false);assert.equal(b.contexts[0].state,'closed');assert.equal(b.tracks.length,0);
+  const b=await browser();voices(b);await b.get('talk').onclick();await b.pcm(.03,600);await b.pcm(0,1900);
+  assert.equal(b.state(),'SPEAKING');
+  if(blocked)await b.advance(5000);else b.utterances.at(-1).onerror({error:'not-allowed'});
+  await settle();assert.equal(b.state(),'ERROR');assert.equal(b.get('send').disabled,false);assert.equal(b.contexts[0].state,'closed');assert.equal(b.tracks[0].stops,1);
  }
 });
 test('empty STT retains audio diagnostics; VAD retry requires preview plus explicit confirmation',async()=>{
@@ -125,4 +128,26 @@ test('API deadline preserves the captured blob and does not leave controls locke
  b.harness.response=async(path,opts)=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(new DOMException('Timeout','AbortError')),{once:true}));
  const pending=b.get('transcribe').onclick();await settle();await b.advance(70000);await pending;
  assert.equal(b.state(),'ERROR');assert.ok(vm.runInContext('lastClip.blob.size',b.context)>0);assert.equal(b.get('transcribe').disabled,false);assert.match(b.get('status').textContent,/thời gian chờ/);
+});
+
+
+test('settings and text stay collapsed by default; preview resets mute and volume',async()=>{
+ const b=await browser();b.get('settingsPanel').hidden=true;b.get('textComposer').hidden=true;
+ b.get('settingsToggle').onclick();assert.equal(b.get('settingsPanel').hidden,false);b.get('settingsClose').onclick();assert.equal(b.get('settingsPanel').hidden,true);
+ await b.get('textToggle').onclick();assert.equal(b.get('textComposer').hidden,false);assert.equal(b.get('transcript').focused,true);
+ await b.get('record').onclick();b.get('stop').onclick();await b.recorders[0].done;
+ b.get('audioPreview').muted=true;b.get('audioPreview').volume=0;await b.get('preview').onclick();assert.equal(b.get('audioPreview').muted,false);assert.equal(b.get('audioPreview').volume,1);
+});
+test('voice chat shows one user bubble and puts correction under AI only when changed',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;await b.get('talk').onclick();await b.pcm(.03,600);await b.pcm(0,1900);
+ const users=b.get('chat').children.filter(x=>x.className==='bubble user');assert.equal(users.length,1);
+ const ai=b.get('chat').children.filter(x=>x.className==='bubble ai').at(-1);assert.equal(ai.children.filter(x=>x.className==='correction').length,1);
+ await b.get('cancel').onclick();b.harness.response=async()=>Response.json({reply:'Good! What do you like?',corrected:'I learn English.',feedback:'Correct.',ms:20,tokens:20,tps:100});
+ b.get('transcript').value='I learn English.';await b.get('send').onclick();const last=b.get('chat').children.at(-1);assert.equal(last.children.filter(x=>x.className==='correction').length,0);
+});
+
+
+test('text fallback stops a silent auto session and opens an editable composer',async()=>{
+ const b=await browser();b.get('textComposer').hidden=true;await b.get('talk').onclick();assert.equal(b.state(),'LISTENING');
+ await b.get('textToggle').onclick();assert.equal(b.tracks[0].stops,1);assert.equal(b.state(),'CANCELLED');assert.equal(b.get('textComposer').hidden,false);assert.equal(b.get('transcript').disabled,false);assert.equal(b.get('transcript').focused,true);
 });

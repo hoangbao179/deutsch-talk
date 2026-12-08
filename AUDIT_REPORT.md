@@ -4,7 +4,9 @@ Ngày kiểm tra: 08/12/2026, múi giờ Asia/Bangkok. Repository local: `D:\Cod
 
 > Cập nhật theo yêu cầu tiếp theo: bản hiện tại dùng http://localhost:31789 và hỗ trợ hội thoại Đức/Anh. Số đo và các tham chiếu cổng 3000 bên dưới thuộc phiên audit ban đầu.
 
-> **Phiên sửa microphone / Auto Conversation mới nhất:** xem mục 18. Các mục 1–17 là kết quả của các phiên trước, không phải chứng nhận microphone máy khác đã hoạt động.
+> **Phiên sửa microphone / Auto Conversation trước:** xem mục 18. Các mục 1–17 là kết quả của các phiên trước, không phải chứng nhận microphone máy khác đã hoạt động.
+
+> **Phiên tối giản UI / cô lập capture mới nhất:** xem mục 19. Chưa có bản thu thật nghe được từ microphone máy người dùng.
 
 ## 1. Executive Summary
 
@@ -326,4 +328,68 @@ Health cuối: web/Ollama/model/STT đều OK. GET /, /audio-core.js, /pcm-workl
 ?? public/pcm-worklet.js
 ?? test/audio-core.test.mjs
 ?? test/audio_pipeline.py
+```
+
+## 19. Cô lập microphone và tối giản Voice Chat
+
+### Bằng chứng người dùng và kết luận
+
+Bản thu theo người dùng: **5,18 giây, 81,4 KiB, audio/webm;codecs=opus**, player phát hết nhưng **không nghe giọng người dùng**. Không nhận được bytes của bản thu, RMS/peak hoặc trạng thái player từ máy có lỗi. Do đó **chưa xác nhận root cause vật lý**. Dung lượng/thời lượng/MIME chỉ chứng minh có container audio, không chứng minh có tiếng nói. Phiên này ưu tiên capture/playback, không đổi Whisper/Qwen/model hoặc chạy thêm AI để suy diễn nguyên nhân.
+
+Finding code xác nhận: `HEAD public/app.js:458` phát preview qua `.play()` mà không đặt lại `muted`/`volume`; việc người dùng từng mute/giảm volume player có thể tồn tại qua các bản thu. Đã reset player `muted=false`, `defaultMuted=false`, `volume=1` khi tạo preview và trước khi phát. Đây là sửa một khả năng cụ thể, **chưa phải bằng chứng lỗi người dùng do player mute**. Không tìm thấy nhánh normal-stop giải phóng track trước khi nhận final dataavailable; test mới xác minh track vẫn live tại onstop rồi mới release. MediaRecorder lấy chính stream từ getUserMedia, không lấy output của AudioContext; suspended meter không được xem như bằng chứng raw recorder im lặng.
+
+### Trang mic độc lập
+
+`/mic-test` chỉ nạp `audio-core.js` (math) và `mic-check.js`, không nạp app AI. Không fetch/upload/gọi health/STT/LLM/TTS/VAD. Flow: cấp quyền → chọn deviceId cụ thể → thu 5 giây → nghe lại. Actual track label/settings/ID, enabled/muted/readyState, recorder state và `recorder.stream === stream` hiển thị trong thông số.
+
+- Capture mặc định yêu cầu echoCancellation/noiseSuppression/autoGainControl=false riêng cho test; checkbox bật cho phép A/B có chủ ý. Không tự tắt xử lý hoặc VAD toàn hệ thống. Main Settings có tùy chọn xử lý mic, mặc định giữ true như trước.
+- MediaRecorder khởi động trực tiếp từ stream trước khi khởi tạo meter. AudioContext resume/meter lỗi không chặn hoặc dừng capture; decode PCM không chặn nghe preview. Đồng hồ/timer 5s độc lập với analyser.
+- Waveform/meter dùng dữ liệu thật; microphone không nối ra loa. Sau final Blob, OfflineAudioContext decode toàn file, tính RMS/peak/dBFS từng channel, sample count/rate/duration. Đây là thông số của PCM đã decode/resample; sample rate thiết bị gốc vẫn ở getSettings.
+- PCM tất cả 0 được ghi rõ là im lặng; PCM rất nhỏ có cảnh báo số đo. PCM có tín hiệu không được gọi là đã thu giọng người dùng (có thể chỉ là noise/DC offset). Lỗi decode không bị coi như thành công; preview vẫn có thể phát.
+- Preview ở RAM, URL được revoke khi thay/rời trang. Cancel/permission pending/stale callback có generation guard; tracks/recorder/context/timers/frame/listeners được dọn. Nút nghe reset mute/volume; tab/loa/OS mute không tự thay đổi.
+
+Codex không nghe được microphone trên máy khác. **Không đánh dấu physical microphone test hoặc audible preview test thành công.** User cần thực hiện 3 thao tác tại màn hình này và xác nhận nghe được giọng trước khi tiếp tục chẩn đoán AI.
+
+### UI và hội thoại
+
+Màn hình chính còn tiêu đề, trạng thái Local AI, ngôn ngữ Đức/Anh, chat bubbles, waveform, một mic lớn, Dừng, Nhập text và Settings nhỏ. Textarea chỉ mở khi nhấn Nhập text. Mic/permission/test/voice/level chuyển vào Settings; Manual, audio preview, ngưỡng/silence và metrics/debug ở mục details thu gọn.
+
+Mic chính mặc định Auto và **nghe ngay** khi nhấn, không đọc greeting trước khi mở mic. Sau mỗi lượt vẫn tự STT → Qwen → hiển thị + TTS → nghe tiếp. Giữ pre-roll/silence/min speech/max turn/cleanup/cancellation từ phiên trước. Không thêm streaming hoặc framework. Chat không lặp hai bubble cho transcript giống hệt; correction/feedback đặt ngắn dưới câu AI chỉ khi corrected khác nội dung gửi. Phần AI backend và logic đa ngôn ngữ không thay đổi.
+
+### File thay đổi trong phiên
+
+- `public/mic-test.html`, `public/mic-check.js`: bài test capture/playback độc lập.
+- `public/index.html`, `public/style.css`: màn hình Voice Chat, Settings thu gọn, responsive, nút mic lớn.
+- `public/app.js`: nút mic chính, nghe ngay, toggle Settings/text, preview unmute, gợi ý khi không có tín hiệu, chat/correction gọn; không đổi model/STT.
+- `server.mjs`: chỉ bổ sung static routes có auth cho /mic-test và /mic-check.js.
+- `package.json`, `test/frontend.test.mjs`, `test/mic-test.test.mjs`: syntax check và regression cập nhật.
+- `README.md`, `AUDIT_REPORT.md`: hướng dẫn 3 bước và bằng chứng/giới hạn.
+
+### Kiểm tra thực tế và tự động
+
+- `npm run check`: PASS.
+- `npm test`: **39/39 PASS**. Trong đó test mic độc lập mô phỏng MediaRecorder/AudioContext/decoder để chứng minh: đúng stream/device, 5s không upload, Blob nonempty nhưng PCM 0 vẫn bị xem im lặng, suspended meter vẫn ghi được, A/B processing, player unmute và stale cleanup. Những test này không thay thế audio vật lý.
+- `.venv/Scripts/python.exe -m py_compile stt.py`: PASS; Python/STT không sửa trong phiên này.
+- Không chạy thêm inference/Whisper integration để “chứng minh mic”; chưa đạt điều kiện audio người dùng nghe được. Các integration mẫu ở mục 18 là lịch sử riêng.
+- Restart **chỉ web process của project** sau đối chiếu PID/creation time/executable. Giữ STT, Ollama và **tunnel đang có**; không tạo tunnel mới. `.env` được hash-check trước/sau, không thay đổi password/cấu hình.
+- Localhost: `/`, `/mic-test`, `/mic-check.js` đều HTTP200 với auth.
+- Ngrok HTTPS hiện có: `/`, `/mic-test`, `/mic-check.js` đều HTTP200 với auth. Đây là kiểm tra delivery/HTTPS/auth, **không phải kiểm thử permission/mic/âm thanh trên browser máy khác**.
+- Không thay authentication, upload limits, timeouts, model, driver hay firewall. Không public trực tiếp Whisper/Ollama. Không commit/push trong phiên này.
+
+Cách thử tối đa 3 bước: mở `/mic-test` → Cấp quyền → chọn mic và Thu 5 giây → Nghe lại. Nếu PCM 0, xử lý nguồn thu/mute/input device trước. Nếu PCM có tín hiệu nhưng loa im lặng, kiểm tra player/tab/output/OS. So sánh tắt/bật processing khi cần. Sau khi đã nghe được giọng, trở lại `/`, chọn Đức/Anh và nhấn mic lớn để thử vòng hội thoại.
+
+Trạng thái review cuối phiên tối giản (không stage/commit/push):
+
+```text
+ M AUDIT_REPORT.md
+ M README.md
+ M package.json
+ M public/app.js
+ M public/index.html
+ M public/style.css
+ M server.mjs
+ M test/frontend.test.mjs
+?? public/mic-check.js
+?? public/mic-test.html
+?? test/mic-test.test.mjs
 ```
