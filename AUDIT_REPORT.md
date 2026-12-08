@@ -440,3 +440,23 @@ Backend thử tối đa hai lần sinh câu trả lời (một lần gốc, mộ
 Frontend phân biệt Lỗi nhận diện và Lỗi AI trả lời. Sau khi Whisper đã có transcript, lỗi AI hoặc hủy bước AI giữ transcript/audio và nút Thử lại AI chỉ gọi /api/chat. Nhận diện lỗi vẫn có nút Nhận diện lại dùng Blob gốc. Lần AI thành công không ghi trùng lịch sử/bubble từ lần lỗi.
 
 Kiểm tra: npm run check PASS, npm test 32/32 PASS. Các test gồm malformed/schema/JSON envelope rồi thành công, tối đa hai lần khi vẫn lỗi, cùng transcript/lịch sử, timeout ở retry và frontend không gọi STT lại khi AI lỗi. Restart riêng web có kiểm tra PID/start-time/executable; .env không đổi, giữ STT/Ollama/tunnel. Ngrok phục vụ JS mới HTTP200 và health ready. API Qwen thật trả lời “Hello Bao!” cho transcript “No, my name is Bao.” với lịch sử tên Ba. Nhánh model sai định dạng được kiểm tra bằng mock, không khẳng định đã tái hiện phản hồi lỗi gốc của người dùng. Không kiểm thử microphone vật lý trong phiên này. Không push GitHub.
+
+
+## 23. Danh sách giọng Chrome trống
+
+Ảnh người dùng hiển thị placeholder “Chưa có giọng phù hợp”. Điều này xác nhận không có voice khớp ngôn ngữ ở thời điểm dựng select, chưa chứng minh danh sách getVoices hoàn toàn rỗng hay thiếu riêng ngôn ngữ. Không có dữ liệu từ Chrome trên máy người dùng để kết luận nguyên nhân hệ điều hành/trình duyệt.
+
+Đã thêm polling có giới hạn 2 giây lúc tải trang, khi nhấn Làm mới giọng đọc và trước khi phát nếu chưa có voice. Giữ voiceschanged, chuẩn hóa mã ngôn ngữ dấu gạch dưới/gạch ngang, hiện số giọng phù hợp hoặc phân biệt danh sách rỗng/thiếu ngôn ngữ/không hỗ trợ. Settings Debug có metadata danh sách voice; lỗi TTS giữ mã event.error. Không tự dùng giọng khác ngôn ngữ và không cài thêm model/giọng. Token hủy chặn phát câu AI cũ sau khi người dùng bắt đầu thu trong lúc đang chờ voice.
+
+npm run check PASS; npm test 34/34 PASS. Test mô phỏng voice tải trễ, danh sách hoàn toàn rỗng, chỉ có ngôn ngữ khác, làm mới, mã not-allowed và hủy trong lúc chờ voice. Chưa xác minh có giọng Chrome hoặc nghe được TTS trên máy người dùng; thay đổi không thể tự cung cấp voice nếu môi trường không có. Không đổi .env, backend/model/tunnel; không push GitHub.
+
+
+## 24. Trả lời trước, câu hỏi tiếp nối là tùy chọn
+
+Finding: schema mô tả reply luôn có một follow-up question, prompt Anh yêu cầu hỏi một câu tiếp nối và prompt Đức yêu cầu trả lời rồi hỏi MỘT câu. Yêu cầu này khuyến khích model luôn hỏi, chưa nhấn mạnh việc trả lời câu hỏi của học viên trước. Không có phản hồi gốc để kết luận mọi lần lặp câu đều do cùng nguyên nhân.
+
+Đã đổi cả JSON schema và prompt Anh/Đức: trả lời trực tiếp trước, chỉ hỏi thêm tối đa một câu khi tự nhiên; không chỉ lặp câu học viên hoặc hỏi lại thông tin có trong history. Trợ lý tên Deutsch Talk; tên học viên lấy từ history. Thêm ví dụ câu hỏi tên và xác nhận sửa tên; cân bằng các ví dụ bằng câu trả lời không chứa câu hỏi. Giữ corrected/feedback riêng và không đổi audio/STT/TTS/model.
+
+npm run check PASS; npm test 34/34 PASS (bao gồm bản sửa voice trước đó). Kiểm tra Qwen thật 5 lượt: What is your name. và What is your name? đều trả tên Deutsch Talk; No, my name is Bao. xác nhận Bao; Wie heißt du? trả tên bằng tiếng Đức; I learn English. nhận lời đáp không phải câu hỏi. Kết quả lưu .runtime/dialogue-results.json (ignored). Đây là các mẫu kiểm chứng, không bảo đảm model không bao giờ lặp câu hỏi ở ngữ cảnh khác.
+
+Restart riêng web có đối chiếu ownership; hash .env không đổi, ngrok cũ health ready. Không đổi model/auth/tunnel, không push GitHub.

@@ -86,6 +86,24 @@ test('TTS reads only the AI reply, is replayable and never starts recording the 
  const reply=vm.runInContext('replies[0]',b.context);assert.equal(b.utterances[0].text,reply.text);b.utterances[0].onstart();b.utterances[0].onend();await settle();await b.advance(2000);assert.equal(b.tracks.length,1);assert.equal(b.state(),'IDLE');
  const replay=reply.replay.onclick();await settle();assert.equal(b.utterances.length,2);b.utterances[1].onerror();await replay;assert.equal(reply.ttsError.hidden,false);assert.equal(vm.runInContext('turns[0].audio.src',b.context),vm.runInContext('turns[0].url',b.context));
 });
+
+test('late browser voices load before speaking; missing voices and speech error codes are explicit',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ const reply=vm.runInContext('replies[0]',b.context);
+ const delayed=reply.replay.onclick();await settle();assert.equal(b.utterances.length,0);
+ b.synth.voices=[{lang:'de_DE',voiceURI:'late-de',name:'German',localService:true}];await b.advance(100);
+ assert.equal(b.utterances.length,1);assert.equal(b.utterances[0].voice.voiceURI,'late-de');assert.match(b.get('voiceStatus').textContent,/1 giọng/);
+ b.utterances[0].onerror({error:'not-allowed'});await delayed;assert.match(reply.ttsError.textContent,/not-allowed/);
+ b.synth.voices=[];const empty=reply.replay.onclick();await b.advance(2100);await empty;assert.match(reply.ttsError.textContent,/chưa cung cấp giọng đọc nào/);assert.equal(b.state(),'IDLE');
+ b.synth.voices=[{lang:'en-US',voiceURI:'en',name:'English',localService:true}];const wrongLanguage=reply.replay.onclick();await b.advance(2100);await wrongLanguage;assert.match(reply.ttsError.textContent,/Có 1 giọng nhưng chưa có tiếng Đức/);assert.equal(b.utterances.length,1);
+ const reload=b.get('reloadVoices').onclick();voices(b);await b.advance(100);await reload;assert.equal(b.get('reloadVoices').disabled,false);assert.match(b.get('voiceStatus').textContent,/1 giọng/);
+});
+
+test('cancelling while voices load never plays stale AI after a new recording starts',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ const reply=vm.runInContext('replies[0]',b.context),play=reply.replay.onclick();await settle();
+ await b.get('talk').onclick();voices(b);await b.advance(100);await play;assert.equal(b.utterances.length,0);assert.equal(b.state(),'RECORDING');
+});
 test('a suspended waveform meter cannot prevent raw recording and the 25s safety stop preserves audio',async()=>{
  const b=await browser();b.harness.blockMeter=true;b.get('autoplay').checked=false;await b.get('talk').onclick();assert.equal(b.recorders[0].state,'recording');await b.advance(25000);await b.recorders[0].done;await settle();
  assert.equal(vm.runInContext('turns.length',b.context),1);assert.equal(b.tracks[0].stops,1);assert.equal(b.worklets.length,0);

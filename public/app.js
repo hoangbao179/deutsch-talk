@@ -1,11 +1,12 @@
 'use strict';
-const ids = ['language','level','mic','permission','voice','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
+const ids = ['language','level','mic','permission','voice','voiceStatus','reloadVoices','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
 const el = Object.fromEntries(ids.map(id => [id,document.getElementById(id)]));
 const measure = globalThis.TalkAudio.signalMetrics;
 const synth = window.speechSynthesis;
 const turns = [], replies = [];
 let capture = null, opening = false, finalizing = false, ticket = 0, conversation = 0, operation = 0;
 let pending = null, speech = null, state = 'IDLE', voices = [], diagnostics = {};
+let speechEpoch = 0;
 let history = {de:[],en:[]};
 const working = () => !!pending || ['TRANSCRIBING','THINKING'].includes(state);
 function status(text) { el.status.textContent = text; }
@@ -25,6 +26,7 @@ function controls() {
 function renderDebug() { if (el.debug.checked) el.debugData.textContent = JSON.stringify(diagnostics,null,2); }
 function settings(show = el.settingsPanel.hidden) { el.settingsPanel.hidden = !show; el.settingsToggle.setAttribute('aria-expanded',String(show)); }
 function stopSpeech() {
+  ++speechEpoch;
   if (speech) { const old = speech; speech = null; clearTimeout(old.timer); clearTimeout(old.endTimer); old.resolve(false); }
   synth?.cancel();
 }
@@ -222,13 +224,37 @@ async function runTurn(turn, aiOnly = false) {
     if (op === operation) { if (!turn.text) turn.transcript.textContent = 'Chưa có transcript.'; errorFor(turn,(turn.retryAI ? 'Lỗi AI trả lời: ' : 'Lỗi nhận diện: ')+error.message); setState('ERROR'); }
   } finally { if (op === operation) controls(); }
 }
+const voiceLanguage = voice => voice.lang.toLowerCase().replaceAll('_','-');
+function matchingVoices(language) { return synth?.getVoices().filter(voice => voiceLanguage(voice).split('-')[0] === language) || []; }
+function voiceProblem(language) {
+  const all = synth?.getVoices() || [], name = language === 'en' ? 'tiếng Anh' : 'tiếng Đức';
+  if (!synth) return 'Trình duyệt không hỗ trợ giọng đọc SpeechSynthesis.';
+  if (!all.length) return 'Trình duyệt chưa cung cấp giọng đọc nào. Nhấn Làm mới giọng đọc; nếu vẫn trống, kiểm tra giọng đọc của hệ điều hành/trình duyệt hoặc dùng Firefox đang đọc được.';
+  return 'Có '+all.length+' giọng nhưng chưa có '+name+'. Hãy kiểm tra giọng '+name+' trong hệ điều hành/trình duyệt rồi làm mới.';
+}
 function refreshVoices() {
   const selected = el.voice.value;
-  voices = synth ? synth.getVoices().filter(voice => voice.lang.toLowerCase().startsWith(el.language.value+'-') || voice.lang.toLowerCase() === el.language.value) : [];
+  voices = matchingVoices(el.language.value);
+  diagnostics.tts = {supported:!!synth,language:el.language.value,available:synth?.getVoices().map(voice => ({name:voice.name,lang:voice.lang,local:voice.localService})) || []}; renderDebug();
   el.voice.replaceChildren();
+  el.voiceStatus.textContent = voices.length ? 'Có '+voices.length+' giọng phù hợp.' : voiceProblem(el.language.value);
   if (!voices.length) { el.voice.add(new Option('Chưa có giọng phù hợp','')); return; }
   for (const voice of voices) el.voice.add(new Option(voice.name+' ('+voice.lang+')'+(voice.localService?' · local':''),voice.voiceURI));
   el.voice.value = voices.some(voice => voice.voiceURI === selected) ? selected : (voices.find(voice => voice.localService) || voices[0]).voiceURI;
+}
+function loadVoices(language = el.language.value, current = () => true) {
+  refreshVoices();
+  if (!synth || matchingVoices(language).length) return Promise.resolve();
+  return new Promise(resolve => {
+    const started = performance.now();
+    const poll = () => {
+      if (!current()) { resolve(); return; }
+      refreshVoices();
+      if (matchingVoices(language).length || performance.now()-started >= 2000) { resolve(); return; }
+      setTimeout(poll,100);
+    };
+    setTimeout(poll,100);
+  });
 }
 async function sendToAI(text, language, level, turn, op) {
   setState('THINKING','AI đang suy nghĩ…');
@@ -251,9 +277,15 @@ async function sendToAI(text, language, level, turn, op) {
 async function playAI(reply, op) {
   if (opening || capture || finalizing || reply.conversation !== conversation) return false;
   stopSpeech(); pauseAudio();
-  const available = synth?.getVoices().filter(voice => voice.lang.toLowerCase().startsWith(reply.language+'-') || voice.lang.toLowerCase() === reply.language) || [];
+  const epoch = speechEpoch, current = () => epoch === speechEpoch && op === operation && reply.conversation === conversation;
+  if (!matchingVoices(reply.language).length) {
+    setState('SPEAKING','Đang tải giọng đọc…');
+    await loadVoices(reply.language,current);
+    if (!current()) return false;
+  }
+  const available = matchingVoices(reply.language);
   const voice = available.find(voice => voice.voiceURI === el.voice.value) || available.find(voice => voice.localService) || available[0];
-  if (!voice) { reply.ttsError.hidden = false; reply.ttsError.textContent = 'Không có giọng đúng ngôn ngữ. Chọn voice trong Settings hoặc đọc nội dung.'; setState('IDLE','Chưa có voice phù hợp. Nhấn mic khi muốn thu lượt tiếp theo.'); return false; }
+  if (!voice) { reply.ttsError.hidden = false; reply.ttsError.textContent = voiceProblem(reply.language); setState('IDLE','Chưa có voice phù hợp. Xem Settings → Giọng đọc.'); return false; }
   reply.ttsError.hidden = true; setState('SPEAKING','AI đang nói…');
   return new Promise(resolve => {
     const utterance = new SpeechSynthesisUtterance(reply.text), current = {resolve,utterance}, started = performance.now(); speech = current;
@@ -268,7 +300,12 @@ async function playAI(reply, op) {
     current.timer = setTimeout(() => finish(false,'TTS chưa phát. Nhấn Nghe lại AI để thử lại.'),5000);
     utterance.onstart = () => { if (speech === current) { clearTimeout(current.timer); diagnostics.ttsStartMs = Math.round(performance.now()-started); renderDebug(); current.endTimer = setTimeout(() => finish(false,'TTS chưa báo kết thúc.'),60000); } };
     utterance.onend = () => finish(true);
-    utterance.onerror = () => finish(false,'TTS gặp lỗi. Bạn vẫn có thể đọc câu trả lời hoặc nghe lại.');
+    utterance.onerror = event => {
+      if (speech !== current) return;
+      const code = event?.error || 'unknown';
+      diagnostics.ttsError = code; renderDebug();
+      finish(false,'TTS không phát được ('+code+'). '+(code === 'not-allowed' ? 'Nhấn Nghe lại AI để cho phép phát từ thao tác của bạn.' : 'Thử giọng khác trong Settings hoặc nhấn Nghe lại AI.'));
+    };
     try { synth.speak(utterance); } catch { finish(false,'Không phát được TTS.'); }
   });
 }
@@ -319,6 +356,7 @@ el.permission.onclick = async () => {
 };
 el.language.onchange = () => { refreshVoices(); el.transcript.placeholder = el.language.value === 'en' ? 'I am learning English…' : 'Ich lerne Deutsch…'; status('Đã đổi ngôn ngữ. Các bản thu trước vẫn được giữ.'); };
 el.debug.onchange = () => { el.debugPanel.hidden = !el.debug.checked; renderDebug(); };
+el.reloadVoices.onclick = async () => { el.reloadVoices.disabled = true; try { await loadVoices(); } finally { el.reloadVoices.disabled = false; } };
 function devicesChanged() { void listMics().catch(() => {}); }
 navigator.mediaDevices?.addEventListener('devicechange',devicesChanged);
 synth?.addEventListener('voiceschanged',refreshVoices);
@@ -334,5 +372,5 @@ async function health() {
   try { const response = await fetch('/api/health',{signal:AbortSignal.timeout(5000)}), data = await response.json(); el.connection.textContent = data.ok ? 'AI Local sẵn sàng' : 'AI Local chưa sẵn sàng'; }
   catch { el.connection.textContent = 'Không kết nối được AI Local'; }
 }
-refreshVoices(); setState('IDLE','Nhấn mic để thu. Nhấn lại để kết thúc và nghe bản thu trong chat.');
+void loadVoices(); setState('IDLE','Nhấn mic để thu. Nhấn lại để kết thúc và nghe bản thu trong chat.');
 void health(); setInterval(health,30000);

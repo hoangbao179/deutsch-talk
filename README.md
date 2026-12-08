@@ -51,11 +51,15 @@ Auto Conversation, VAD và phát hiện khoảng lặng đã tắt trong luồng
 
 Màn hình chính chỉ có chat, ngôn ngữ, trạng thái, waveform và các nút chính. Sửa ngữ pháp ngắn được đặt dưới câu AI khi model thực sự đề xuất thay đổi; câu không đổi không có một bubble nhận xét riêng. Transcript gốc vẫn được giữ trong chat; nếu chỉnh sửa/gửi lại bằng text thì đó là một bubble mới.
 
+AI trả lời câu hỏi của người dùng trước, phản hồi nội dung khi người dùng chia sẻ và chỉ hỏi tiếp khi phù hợp. Không bắt buộc kết thúc mỗi lượt bằng câu hỏi. Tên trợ lý là Deutsch Talk; tên/thông tin người dùng được lấy từ lịch sử hiện tại. Đây là hướng dẫn cho model, không bảo đảm mọi câu trả lời đều đúng ngữ cảnh.
+
 **Settings** chứa mic, cấp quyền, test 5 giây, trình độ, voice và hội thoại mới. Thông số kỹ thuật và tùy chọn xử lý âm thanh nằm trong mục thu gọn. Mỗi lượt có player riêng và nút **Nhận diện lại** dùng đúng Blob gốc. Lỗi Whisper, timeout hoặc Qwen không xóa audio; lỗi hiện dưới bản thu tương ứng.
 
 Nếu Qwen trả JSON sai cấu trúc, backend tự thử thêm một lần với cùng transcript/lịch sử, trong timeout chung. Nếu AI vẫn lỗi, bubble giữ transcript và hiện **Thử lại AI**, chỉ gửi lại text cho Qwen, không chạy Whisper lại. Lỗi nhận diện và lỗi AI trả lời có nhãn riêng; audio luôn được giữ.
 
 MediaRecorder dùng trực tiếp stream của microphone đã chọn. Sau stop, chờ final dataavailable và onstop, tạo Blob/player rồi mới giải phóng tracks và gửi Whisper. Meter/waveform không quyết định khi nào dừng; meter lỗi không chặn recorder. Tab bị ẩn dừng và giữ bản thu. Voice thiếu/autoplay lỗi được báo ở câu AI; có nút nghe lại.
+
+Nếu Giọng đọc trống trong Chrome: app chờ tối đa 2 giây cho danh sách giọng tải và có nút **Làm mới giọng đọc** trong Settings. Thông báo phân biệt trình duyệt chưa cung cấp giọng nào với thiếu riêng English/German; lỗi phát có mã cụ thể như `not-allowed`. Không tự đổi sang giọng sai ngôn ngữ. Nếu sau làm mới vẫn không có giọng, cần kiểm tra giọng của hệ điều hành/trình duyệt hoặc dùng trình duyệt đã đọc được; app không cài giọng/model mới.
 
 ### Debug khi capture đã có giọng
 
