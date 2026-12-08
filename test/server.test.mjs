@@ -1,0 +1,21 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createApp} from '../server.mjs';
+const password='demo-test-password';
+const auth='Basic '+Buffer.from('demo:'+password).toString('base64');
+test('auth, UI, input validation, mocked Ollama and STT',async t=>{
+ const calls=[];
+ const server=createApp({password,fetcher:async(url,opts)=>{calls.push(url);if(url.includes('11434')){const body=JSON.parse(opts.body);assert.equal(body.think,false);assert.equal(body.messages[0].role,'system');return Response.json({message:{content:JSON.stringify({reply:'Wie geht es dir?',corrected:'Ich lerne Deutsch.',feedback:'Đúng.'})},eval_count:20,eval_duration:1000000000});}return Response.json({text:'Ich lerne Deutsch.'});}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const base='http://127.0.0.1:'+server.address().port;
+ assert.equal((await fetch(base)).status,401);
+ assert.equal((await fetch(base,{headers:{Authorization:auth}})).status,200);
+ const headers={Authorization:auth,'Content-Type':'application/json','X-Demo-Request':'1'};
+ const post=input=>fetch(base+'/api/chat',{method:'POST',headers,body:JSON.stringify(input)});
+ assert.equal((await post({level:'C2',text:'hi'})).status,400);
+ assert.equal((await fetch(base+'/api/chat',{method:'POST',headers:{Authorization:auth},body:'x'})).status,403);
+ const r=await post({level:'A1',text:'Ich lerne Deutsch.'});assert.equal(r.status,200);assert.equal((await r.json()).tps,20);
+ const stt=await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/webm'},body:Buffer.from('fake audio')});assert.equal(stt.status,200);assert.equal((await stt.json()).text,'Ich lerne Deutsch.');
+ assert.equal(calls.length,2);
+});
+test('reject insecure default password',()=>assert.throws(()=>createApp({password:'change-this-to-a-long-random-password'})));

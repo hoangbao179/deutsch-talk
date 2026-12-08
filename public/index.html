@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Deutsch Talk</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><main>
+<header><p class="eyebrow">GEM · SPEAKING LAB</p><h1>Deutsch Talk</h1><p>Luyện giao tiếp tiếng Đức theo lượt · AI Local</p></header>
+<section class="panel settings" aria-label="Cài đặt">
+<label>Trình độ <select id="level"><option>A1</option><option>A2</option><option>B1</option></select></label>
+<label>Microphone <select id="mic"><option value="">Thiết bị mặc định</option></select></label>
+<button id="permission" type="button">Cấp quyền / làm mới mic</button>
+<label>Giọng AI tiếng Đức <select id="voice"><option value="">Đang tìm giọng Đức…</option></select></label>
+<label class="check"><input id="autoplay" type="checkbox" checked> Tự phát giọng AI</label>
+<label class="check"><input id="autosend" type="checkbox" checked> Tự gửi sau khi nhận diện</label>
+<button id="reset" type="button">Hội thoại mới</button>
+</section>
+<section class="panel"><div class="heading"><h2>Hội thoại</h2><span id="metrics">Chưa có số liệu</span></div><div id="chat" role="log" aria-label="Nội dung hai bên nói" aria-live="polite"></div></section>
+<section class="panel controls"><p id="status" role="status">Cấp quyền microphone hoặc nhập câu trả lời.</p>
+<div class="buttons"><button id="record" class="primary" type="button">Bắt đầu nói</button><button id="stop" type="button" disabled>Kết thúc lượt nói</button><button id="replay" type="button">Nghe lại AI</button><button id="mute" type="button">Dừng giọng AI</button></div>
+<label for="transcript">AI nghe thấy gì (có thể chỉnh sửa)</label><textarea id="transcript" rows="3" maxlength="1000" placeholder="Ich lerne Deutsch…"></textarea>
+<button id="send" class="primary" type="button">Gửi câu trả lời</button>
+<p class="note">Thu âm tối đa 25 giây. Whisper và Qwen chạy trên máy chủ demo; giọng đọc sử dụng trình duyệt/OS, có thể dùng dịch vụ bên ngoài. Không lưu hội thoại hoặc audio trên máy chủ theo thiết kế demo. Không nhập thông tin cá nhân.</p></section>
+</main></body></html>
