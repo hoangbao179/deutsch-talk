@@ -4,3 +4,8 @@ node_modules/
 __pycache__/
 *.pyc
 *.log
+
+.runtime/
+.tools/
+benchmark-results.json
+integration-results.json
