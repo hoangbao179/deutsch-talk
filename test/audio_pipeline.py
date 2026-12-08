@@ -1,5 +1,4 @@
 """Live local API tests using public/synthetic fixtures; never records a microphone."""
-import base64
 import io
 import json
 import time
@@ -19,11 +18,10 @@ for line in (ROOT / '.env').read_text(encoding='utf-8-sig').splitlines():
     if separator:
         config[key.strip()] = value.strip().strip('"').strip("'")
 BASE = 'http://127.0.0.1:' + config.get('PORT', '31789')
-AUTH = 'Basic ' + base64.b64encode(('demo:' + config['DEMO_PASSWORD']).encode()).decode()
 
 def post(path, raw, mime):
     start = time.perf_counter()
-    request = Request(BASE + path, data=raw, headers={'Authorization': AUTH, 'X-Demo-Request': '1', 'Content-Type': mime})
+    request = Request(BASE + path, data=raw, headers={'X-Demo-Request': '1', 'Content-Type': mime})
     try:
         response = urlopen(request, timeout=75)
     except HTTPError as error:

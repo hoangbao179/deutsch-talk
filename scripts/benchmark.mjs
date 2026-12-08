@@ -1,6 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 const base='http://127.0.0.1:'+(process.env.PORT||31789);
-const headers={Authorization:'Basic '+Buffer.from('demo:'+process.env.DEMO_PASSWORD).toString('base64'),'X-Demo-Request':'1','Content-Type':'application/json'};
+const headers={'X-Demo-Request':'1','Content-Type':'application/json'};
 const results=[];
 for(const concurrency of [1,2,5,10]){
  const start=performance.now();

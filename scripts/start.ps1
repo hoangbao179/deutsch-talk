@@ -27,5 +27,5 @@ try {
 Start-Owned web (Find-Tool node) '--env-file=.env server.mjs'
 $ready = Wait-Ready "http://127.0.0.1:$port/api/health" $headers
 if (!$ready.ok) { throw 'Web đã chạy nhưng thiếu model hoặc service. Chạy health.ps1 và setup.ps1.' }
-Write-Host "Sẵn sàng: http://localhost:$port (username: demo; mật khẩu trong .env)"
+Write-Host "Sẵn sàng: http://localhost:$port (không cần đăng nhập)"
 if ($OpenBrowser) { Start-Process "http://localhost:$port" }

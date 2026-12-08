@@ -1,37 +1,34 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createApp} from '../server.mjs';
-const password='demo-test-password';
-const auth='Basic '+Buffer.from('demo:'+password).toString('base64');
-test('auth, UI, input validation, mocked Ollama and STT',async t=>{
+test('no-login UI, input validation, mocked Ollama and STT',async t=>{
  const calls=[];
- const server=createApp({password,fetcher:async(url,opts)=>{calls.push(url);if(url.includes('11434')){const body=JSON.parse(opts.body);assert.equal(body.think,false);assert.equal(body.messages[0].role,'system');return Response.json({message:{content:JSON.stringify({reply:'Wie geht es dir?',corrected:'Ich lerne Deutsch.',feedback:'Đúng.'})},eval_count:20,eval_duration:1000000000});}return Response.json({text:'Ich lerne Deutsch.'});}});
+ const server=createApp({fetcher:async(url,opts)=>{calls.push(url);if(url.includes('11434')){const body=JSON.parse(opts.body);assert.equal(body.think,false);assert.equal(body.messages[0].role,'system');return Response.json({message:{content:JSON.stringify({reply:'Wie geht es dir?',corrected:'Ich lerne Deutsch.',feedback:'Đúng.'})},eval_count:20,eval_duration:1000000000});}return Response.json({text:'Ich lerne Deutsch.'});}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const base='http://127.0.0.1:'+server.address().port;
- assert.equal((await fetch(base)).status,401);
- assert.equal((await fetch(base,{headers:{Authorization:auth}})).status,200);
- const headers={Authorization:auth,'Content-Type':'application/json','X-Demo-Request':'1'};
+ const page=await fetch(base);assert.equal(page.status,200);assert.equal(page.headers.get('www-authenticate'),null);
+ assert.equal((await fetch(base+'/mic-test')).status,200);
+ const headers={'Content-Type':'application/json','X-Demo-Request':'1'};
  const post=input=>fetch(base+'/api/chat',{method:'POST',headers,body:JSON.stringify(input)});
  assert.equal((await post({level:'C2',text:'hi'})).status,400);
- assert.equal((await fetch(base+'/api/chat',{method:'POST',headers:{Authorization:auth},body:'x'})).status,403);
+ assert.equal((await fetch(base+'/api/chat',{method:'POST',headers:{},body:'x'})).status,403);
  const r=await post({level:'A1',text:'Ich lerne Deutsch.'});assert.equal(r.status,200);assert.equal((await r.json()).tps,20);
  const stt=await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/webm'},body:Buffer.from('fake audio')});assert.equal(stt.status,200);assert.equal((await stt.json()).text,'Ich lerne Deutsch.');
  assert.equal(calls.length,2);
 });
-test('reject insecure default password',()=>assert.throws(()=>createApp({password:'change-this-to-a-long-random-password'})));
 
 async function fixture(t, options={}) {
- const server=createApp({password,...options});
+ const server=createApp(options);
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(()=>new Promise(resolve=>server.close(resolve)));
  const base='http://127.0.0.1:'+server.address().port;
- const headers={Authorization:auth,'Content-Type':'application/json','X-Demo-Request':'1'};
+ const headers={'Content-Type':'application/json','X-Demo-Request':'1'};
  return {base,headers,post:(input={level:'A1',text:'Ich bin Student.'})=>fetch(base+'/api/chat',{method:'POST',headers,body:JSON.stringify(input)})};
 }
 const good=()=>Response.json({message:{content:JSON.stringify({reply:'Was lernst du?',corrected:'Ich bin Student.',feedback:'Câu đúng.'})}});
-test('validation, oversize, wrong credentials and safe DOM delivery',async t=>{
+test('validation, oversize and safe DOM delivery',async t=>{
  const {base,headers,post}=await fixture(t,{fetcher:async()=>good()});
- assert.equal((await fetch(base,{headers:{Authorization:'Basic wrong'}})).status,401);
+ assert.equal((await fetch(base,{headers:{Authorization:'Basic wrong'}})).status,200);
  for(const input of [null,{}, {level:'A1',text:''},{level:'B1',text:'x'.repeat(1001)}]) assert.equal((await post(input)).status,400);
  assert.equal((await fetch(base+'/api/chat',{method:'POST',headers,body:'{'})).status,400);
  assert.equal((await fetch(base+'/api/chat',{method:'POST',headers,body:'x'.repeat(25000)})).status,413);
@@ -95,12 +92,6 @@ test('English chat prompt and STT routing use validated learning language',async
  assert.equal((await fetch(base+'/api/transcribe?language=en',{method:'POST',headers:audioHeaders,body:'audio'})).status,200);
  assert.match(calls[1].url,/\/transcribe\?language=en&vad=off$/);
  assert.equal((await fetch(base+'/api/transcribe?language=fr',{method:'POST',headers:audioHeaders,body:'audio'})).status,400);
-});
-
-test('short demo password requires explicit owner opt-in',()=>{
- assert.throws(()=>createApp({password:'123456',allowWeakPassword:false}));
- const server=createApp({password:'123456',allowWeakPassword:true});server.close();
- assert.throws(()=>createApp({password:'12345',allowWeakPassword:true}));
 });
 
 test('manual STT defaults to VAD off and preserves per-recording diagnostics',async t=>{

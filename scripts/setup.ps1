@@ -19,7 +19,7 @@ git --version
 npm --version
 $node = Find-Tool node
 if ([int]((& $node --version).TrimStart('v').Split('.')[0]) -lt 22) { throw 'Cần Node.js 22+.' }
-if (!(Test-Path .env)) { (Get-Content .env.example -Raw).Replace('change-this-to-a-long-random-password', 'GEMDeutschDemo2026') | Set-Content .env }
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 $config = Read-Config
 $python = Ensure-Tool python "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe" Python.Python.3.11
 if (!(Test-Path .venv/Scripts/python.exe)) { & $python -m venv .venv; if ($LASTEXITCODE) { throw 'Không tạo được venv.' } }

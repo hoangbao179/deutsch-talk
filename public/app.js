@@ -1,5 +1,5 @@
 'use strict';
-const ids = ['language','level','mic','permission','voice','autoplay','micProcessing','chat','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
+const ids = ['language','level','mic','permission','voice','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
 const el = Object.fromEntries(ids.map(id => [id,document.getElementById(id)]));
 const measure = globalThis.TalkAudio.signalMetrics;
 const synth = window.speechSynthesis;
@@ -13,6 +13,7 @@ function setState(next, message) { state = next; if (message) status(message); c
 function controls() {
   const locked = opening || !!capture || finalizing || working();
   for (const name of ['language','level','mic','permission','micProcessing','reset']) el[name].disabled = locked || state === 'SPEAKING';
+  el.micHint.textContent = capture ? 'Nhấn lại để dừng nói' : opening ? 'Đang mở mic · nhấn lại để hủy' : finalizing || working() ? 'Đang xử lý bản thu…' : 'Nhấn mic để bắt đầu nói';
   el.talk.disabled = finalizing || working();
   el.talk.className = 'talk-button'+(capture || opening ? ' active' : '');
   el.talk.setAttribute('aria-label',capture ? 'Kết thúc thu âm' : opening ? 'Hủy mở microphone' : 'Bắt đầu thu âm');

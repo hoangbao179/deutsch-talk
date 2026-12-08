@@ -7,7 +7,8 @@
 <footer class="voice-dock">
 <p id="status" role="status">Nhấn mic để thu. Nhấn lại để kết thúc.</p>
 <canvas id="waveform" width="800" height="52" aria-label="Waveform microphone thật"></canvas>
-<div class="voice-actions"><button id="cancel" class="quiet" type="button">Dừng</button><button id="talk" class="talk-button" type="button" aria-label="Bắt đầu thu âm"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="textToggle" class="quiet" type="button" aria-expanded="false" aria-controls="textComposer">Nhập text</button></div>
+<div class="voice-actions"><button id="talk" class="talk-button" type="button" aria-label="Bắt đầu thu âm" aria-describedby="micHint"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="textToggle" class="quiet" type="button" aria-expanded="false" aria-controls="textComposer">Nhập text</button></div>
+<p id="micHint" class="hint mic-hint">Nhấn mic để bắt đầu nói</p>
 <form id="textComposer" class="text-composer" hidden><label class="sr-only" for="transcript">Câu trả lời của bạn</label><textarea id="transcript" rows="2" maxlength="1000" placeholder="Ich lerne Deutsch…"></textarea><button id="send" class="primary" type="submit">Gửi</button></form>
 </footer>
 <section id="settingsPanel" class="settings-panel" aria-label="Settings" hidden>
@@ -17,6 +18,7 @@
 <label>Trình độ <select id="level"><option>A1</option><option>A2</option><option>B1</option></select></label>
 <label>Giọng đọc <select id="voice"><option value="">Đang tìm giọng…</option></select></label>
 <label class="check"><input id="autoplay" type="checkbox" checked> Phát giọng AI khi có câu trả lời</label>
+<button id="cancel" class="quiet" type="button">Hủy xử lý hiện tại · giữ bản thu</button>
 <button id="reset" type="button">Xóa hội thoại và các bản thu</button>
 <details><summary>Thông số microphone</summary>
 <label class="check"><input id="micProcessing" type="checkbox" checked> Xử lý mic: echo / noise / gain</label>

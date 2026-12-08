@@ -17,7 +17,7 @@ function Find-Tool($Name, $Fallback) {
     throw "Thiếu $Name. Cài từ nguồn chính thức rồi chạy lại setup."
 }
 function Auth-Headers($Config) {
-    return @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('demo:' + $Config.DEMO_PASSWORD)); 'X-Demo-Request' = '1' }
+    return @{ 'X-Demo-Request' = '1' }
 }
 function Probe($Url, $Headers = @{}) {
     try { return Invoke-RestMethod -Uri $Url -Headers $Headers -TimeoutSec 5 } catch { return $null }

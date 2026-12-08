@@ -15,7 +15,7 @@ cd deutsch-talk
 
 Lần đầu tải Qwen3 4B (~2,5 GB) và faster-whisper Small. Cần ít nhất 8 GB ổ trống, Internet cho cài đặt/tải model. Setup có thể chạy lại; model và venv đã có được tái sử dụng. Nếu Windows chặn script, chạy bằng PowerShell với `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1` (chỉ áp dụng cho process đó), tương tự với start.
 
-Mở [http://localhost:31789](http://localhost:31789). Username `demo`; mật khẩu local mặc định được setup tạo từ cấu hình thử nghiệm đã yêu cầu, xem trong `.env`. Giữ `.env` ở local, không đưa lên Git. Cấu hình có sẵn được giữ nguyên. Start nạp model/warm-up trước khi báo sẵn sàng; không mở ngrok.
+Mở [http://localhost:31789](http://localhost:31789), không cần đăng nhập. Giữ `.env` ở local, không đưa lên Git. Cấu hình có sẵn được giữ nguyên. Start nạp model/warm-up trước khi báo sẵn sàng; không mở ngrok.
 
 ```powershell
 .\scripts\health.ps1
@@ -47,7 +47,7 @@ Mở [Deutsch Talk local](http://localhost:31789), hoặc dùng link ngrok đang
 2. Nhấn **microphone lớn** lần nữa để kết thúc. Audio player xuất hiện ngay trong bubble của bạn; nhấn Play để nghe bản thu.
 3. Whisper tự nhận diện và đặt transcript dưới player; Qwen trả lời rồi SpeechSynthesis phát giọng AI. Hệ thống chờ bạn nhấn mic cho lượt kế tiếp.
 
-Auto Conversation, VAD và phát hiện khoảng lặng đã tắt trong luồng chính. Giới hạn an toàn mỗi bản thu là 25 giây. Không cần bấm gửi Whisper hoặc transcript. Nút **Dừng** hủy xử lý nhưng giữ audio; **Nhập text** mở ô nhập dự phòng.
+Auto Conversation, VAD và phát hiện khoảng lặng đã tắt trong luồng chính. Giới hạn an toàn mỗi bản thu là 25 giây. Không cần bấm gửi Whisper hoặc transcript. Dòng nhỏ dưới mic nhắc **Nhấn lại để dừng nói** khi đang thu. **Nhập text** mở ô nhập dự phòng; Settings có **Hủy xử lý hiện tại · giữ bản thu** nếu cần hủy request hoặc dừng giọng AI.
 
 Màn hình chính chỉ có chat, ngôn ngữ, trạng thái, waveform và các nút chính. Sửa ngữ pháp ngắn được đặt dưới câu AI khi model thực sự đề xuất thay đổi; câu không đổi không có một bubble nhận xét riêng. Transcript gốc vẫn được giữ trong chat; nếu chỉnh sửa/gửi lại bằng text thì đó là một bubble mới.
 
@@ -68,7 +68,6 @@ Không gửi từng MediaRecorder chunk cho Whisper. Mỗi bản thu/Blob URL đ
 | Biến | Mặc định / ý nghĩa |
 | --- | --- |
 | PORT | 31789, web bind 127.0.0.1 |
-| DEMO_PASSWORD | Setup tạo mật khẩu demo local; tối thiểu 12 ký tự |
 | OLLAMA_MODEL | qwen3:4b |
 | OLLAMA_URL | http://127.0.0.1:11434, bắt buộc loopback HTTP |
 | STT_URL | http://127.0.0.1:8001, bắt buộc loopback HTTP |
@@ -92,7 +91,7 @@ npm test
 .\scripts\benchmark.ps1
 ```
 
-- `npm test`: mock backend/Ollama/STT và browser audio APIs; kiểm tra validation, timeout, queue, auth, ngôn ngữ, thu hai lần nhấn, player trước upload, giữ nhiều bản thu qua lỗi/dừng, TTS, test mic độc lập và cleanup. Không chứng nhận microphone vật lý.
+- `npm test`: mock backend/Ollama/STT và browser audio APIs; kiểm tra validation, timeout, queue, truy cập không login, ngôn ngữ, thu hai lần nhấn, player trước upload, giữ nhiều bản thu qua lỗi/dừng, TTS, test mic độc lập và cleanup. Không chứng nhận microphone vật lý.
 - Python unit test: decoder audio thật, stats RMS/peak/duration, WAV hợp lệ, audio lỗi và vượt 30 giây; nạp model đã cache. `test/audio_pipeline.py` cần web/STT/Ollama đang chạy và hai fixture theo scripts/FIXTURE.md; kiểm tra Đức/Anh, WebM/Opus, MP4/AAC, silence/noise, debug VAD và STT → LLM. Codec test được chuyển mã trong RAM; không thu mic. Kết quả chỉ của mẫu public/synthetic nằm trong .runtime/audio-pipeline-results.json.
 - Benchmark: API Ollama thật, lần lượt 1/2/5/10 request, lưu `benchmark-results.json` (ignored). p50/p95 dùng nearest rank trên từng batch nhỏ, gồm cả thời gian queue; đây là benchmark ứng dụng với AI chạy tuần tự, chưa đo giới hạn GPU. Rate limit dùng chung; đợi cửa sổ 60 giây nếu vừa gửi nhiều request.
 - Integration Đức/Anh: sau khi có hai fixture trong `.runtime/` theo [scripts/FIXTURE.md](scripts/FIXTURE.md), chạy `node --env-file=.env scripts/integration.mjs`. Kiểm tra A1/A2/B1, JSON, một số correction, prompt injection mẫu, audio Đức thật và STT → LLM. Kết quả lưu `integration-results.json` (ignored).
@@ -101,7 +100,7 @@ Xem [AUDIT_REPORT.md](AUDIT_REPORT.md) để biết số đo và giới hạn đ
 
 ## Public bằng ngrok
 
-Chỉ thực hiện khi chủ động muốn public. Đổi mật khẩu demo thành mật khẩu ngẫu nhiên ít nhất 24 ký tự chứa chữ hoa/thường/số, rồi stop/start web. Có thể tạo chuỗi ngẫu nhiên bằng `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` trong PowerShell 7; lưu riêng vào `.env`, không commit.
+Website hiện không yêu cầu đăng nhập theo yêu cầu chủ máy. Mở localhost hoặc link ngrok hiện có là vào thẳng; các biến DEMO_PASSWORD/ALLOW_WEAK_DEMO_PASSWORD cũ trong .env không còn được sử dụng. Không thay .env khi nâng cấp.
 
 Cài ngrok từ nguồn chính thức nếu thiếu. Lấy token tại [ngrok dashboard](https://dashboard.ngrok.com/get-started/your-authtoken), nhập lệnh `ngrok config add-authtoken <token>` trong terminal riêng. Không gửi token vào chat/log/repository.
 
@@ -109,7 +108,7 @@ Cài ngrok từ nguồn chính thức nếu thiếu. Lấy token tại [ngrok da
 .\scripts\tunnel.ps1
 ```
 
-Script kiểm tra health, mật khẩu và ngrok config rồi chỉ tunnel web; nhấn Ctrl+C để đóng. Không tunnel Whisper/Ollama. Chia sẻ URL HTTPS và mật khẩu riêng. Tunnel chưa được mở trong phiên audit.
+Script kiểm tra health và ngrok config rồi chỉ tunnel web; nhấn Ctrl+C để đóng. Không tunnel Whisper/Ollama. Dùng URL HTTPS ngrok; không có hộp thoại đăng nhập.
 
 ## Giới hạn
 
@@ -117,7 +116,7 @@ Dành cho demo nhóm nhỏ. Audio upload tối đa 3 MiB, client thu tối đa 2
 
 Prompt và schema giảm lỗi nhưng không bảo đảm AI luôn sửa đúng, không bị prompt injection hay dùng ngữ pháp Đức hoàn hảo. Không dùng như chấm thi tự động. Số đo mẫu ngắn không chứng minh phục vụ 100–200 người. Đánh giá nhận tiếng Đức giọng Việt cần audio thực tế và người đánh giá. Piper local có thể được cân nhắc sau nếu SpeechSynthesis không ổn định.
 
-Tùy chọn thử nghiệm theo yêu cầu chủ máy: `ALLOW_WEAK_DEMO_PASSWORD=true` cho phép mật khẩu từ 6 ký tự và bỏ kiểm tra độ mạnh trong tunnel.ps1. Mặc định false. Lựa chọn này chỉ thay cấu hình xác thực demo, không tự đổi mật khẩu. `stop.ps1` dừng cả tunnel do project khởi động.
+`stop.ps1` dừng cả tunnel do project khởi động.
 
 Tài liệu triển khai: [MediaRecorder stop/dataavailable](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder/stop), [AudioWorkletNode](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletNode/AudioWorkletNode), [faster-whisper VAD](https://github.com/SYSTRAN/faster-whisper#vad-filter).
 

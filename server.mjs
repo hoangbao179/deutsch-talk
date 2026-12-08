@@ -1,11 +1,9 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { timingSafeEqual, createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const files = {'/mic-test':['mic-test.html','text/html; charset=utf-8'],'/mic-check.js':['mic-check.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/audio-core.js':['audio-core.js','text/javascript; charset=utf-8'],'/pcm-worklet.js':['pcm-worklet.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8']};
 export const schema = {type:'object', properties:{corrected:{type:'string',description:'The learner sentence with only grammar errors corrected; copy exactly if already correct.'},feedback:{type:'string',description:'Brief explanation in Vietnamese only.'},reply:{type:'string',description:'Short response in the selected learning language and one relevant follow-up question.'}},required:['corrected','feedback','reply'],additionalProperties:false};
-const digest = s => createHash('sha256').update(s).digest();
 const fail = (status,message) => Object.assign(new Error(message),{status});
 const allowedLevels = new Set(['A1','A2','B1']);
 function json(res,status,data){ if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));} }
@@ -23,9 +21,7 @@ async function body(req,max,signal){
     req.once('aborted',onAbort);signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)onAbort();
   });
 }
-export function createApp({password=process.env.DEMO_PASSWORD,allowWeakPassword=process.env.ALLOW_WEAK_DEMO_PASSWORD==='true',model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fetch,timeout=Number(process.env.AI_TIMEOUT_MS||60000),rateLimit=Number(process.env.AI_RATE_LIMIT||30),queueMax=Number(process.env.AI_QUEUE_MAX||10)}={}){
-  if(!password||password.length<(allowWeakPassword?6:12)||password.startsWith('change-this'))throw new Error('DEMO_PASSWORD không hợp lệ: tối thiểu 12 ký tự, hoặc 6 khi chủ động bật ALLOW_WEAK_DEMO_PASSWORD.');
-  const expected=digest('Basic '+Buffer.from('demo:'+password).toString('base64'));
+export function createApp({model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fetch,timeout=Number(process.env.AI_TIMEOUT_MS||60000),rateLimit=Number(process.env.AI_RATE_LIMIT||30),queueMax=Number(process.env.AI_QUEUE_MAX||10)}={}){
   for(const [key,value] of Object.entries({timeout,rateLimit,queueMax}))if(!Number.isInteger(value)||value<1)throw new Error('Invalid configuration: '+key);
   const localURL=(value,fallback)=>{const u=new URL(value||fallback);if(u.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password)throw new Error('AI services must use loopback HTTP');return u.origin;};
   const ollama=localURL(process.env.OLLAMA_URL,'http://127.0.0.1:11434');
@@ -39,10 +35,6 @@ export function createApp({password=process.env.DEMO_PASSWORD,allowWeakPassword=
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Permissions-Policy','microphone=(self), camera=(), geolocation=()');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-    if(!timingSafeEqual(digest(req.headers.authorization||''),expected)){
-      res.setHeader('WWW-Authenticate','Basic realm="Deutsch Talk", charset="UTF-8"');
-      return json(res,401,{error:'Cần đăng nhập.'});
-    }
     const path=req.url?.split('?')[0];
     if(req.method==='GET'&&path==='/api/health'){
       const probe=async url=>{try{const r=await fetcher(url,{signal:AbortSignal.timeout(3000)});if(!r.ok)return null;return await r.json();}catch{return null;}};

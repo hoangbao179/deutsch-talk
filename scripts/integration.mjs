@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 const base='http://127.0.0.1:'+(process.env.PORT||31789);
-const headers={Authorization:'Basic '+Buffer.from('demo:'+process.env.DEMO_PASSWORD).toString('base64'),'X-Demo-Request':'1','Content-Type':'application/json'};
+const headers={'X-Demo-Request':'1','Content-Type':'application/json'};
 const results=[];
 async function save(){await writeFile('integration-results.json',JSON.stringify({at:new Date().toISOString(),kind:'real Ollama + faster-whisper',results},null,2));}
 async function post(path,body,type='application/json') {const start=performance.now();const r=await fetch(base+path,{method:'POST',headers:{...headers,'Content-Type':type},body,signal:AbortSignal.timeout(70000)});const data=await r.json();return {status:r.status,wallMs:Math.round(performance.now()-start),data};}

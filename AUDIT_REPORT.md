@@ -422,3 +422,12 @@ Phiên ngày 08/12/2026 thay luồng Auto bằng MediaRecorder thủ công theo 
 - Local và URL HTTPS ngrok hiện có đều trả HTML/JS mới HTTP200 với auth; không có auth trả401. Health báo web/Ollama/model/STT sẵn sàng. Không tạo tunnel mới, không commit/push trong phiên này.
 
 Cách thử: tải lại trang → chọn English/German → nhấn mic và nói → nhấn mic lần nữa → Play trong bubble của bạn. Transcript/câu AI tự xuất hiện sau đó; các bản thu cũ tiếp tục nghe được qua nhiều lượt.
+
+
+## 21. Bỏ đăng nhập và làm rõ nút mic
+
+Theo yêu cầu tiếp theo của chủ máy ngày 08/12/2026: đã commit bản thu âm hai lần nhấn trước khi sửa tiếp (`43706f1`). Đã loại bỏ Basic Auth, WWW-Authenticate và kiểm tra mật khẩu khỏi Node, cùng kiểm tra mật khẩu trong script tunnel. Các scripts kiểm thử/benchmark không gửi Authorization nữa. .env hiện có không bị sửa; các biến mật khẩu cũ không còn tác dụng. Không đổi tunnel hoặc model.
+
+Màn hình chính bỏ nút Dừng bên cạnh mic. Khi đang thu, dòng chữ nhỏ ghi “Nhấn lại để dừng nói”; nhấn mic lần hai vẫn hoàn tất audio và tự gửi Whisper → Qwen → TTS. Hủy request/dừng TTS/thu không gửi nằm trong Settings, tên “Hủy xử lý hiện tại · giữ bản thu”, giữ nguyên audio. Nút hủy và nút kết thúc thu có hành vi khác nhau, nay không nằm cạnh nhau trên màn hình chính.
+
+`npm run check`: PASS; `npm test`: 30/30 PASS. Hai test yêu cầu mật khẩu cũ đã bỏ; kiểm tra route không Authorization trả200, không có WWW-Authenticate và POST không custom header vẫn bị từ chối. Các test giữ audio/lifecycle/timeout/ngôn ngữ vẫn qua. Không tự push GitHub.
