@@ -39,7 +39,7 @@ test('validation, oversize and safe DOM delivery',async t=>{
 });
 test('malformed model output, invalid schema, upstream offline and STT invalid audio',async t=>{
  for(const output of ['not json','{}','null','{"reply":123,"corrected":"","feedback":""}']) {
-  const {post}=await fixture(t,{fetcher:async()=>Response.json({message:{content:output}})});assert.equal((await post()).status,502);
+  let attempts=0;const {post}=await fixture(t,{fetcher:async()=>{attempts++;return Response.json({message:{content:output}});}});const response=await post();assert.equal(response.status,502);assert.equal(attempts,2);assert.match((await response.json()).error,/đã tự thử lại/);
  }
  for(const fetcher of [async()=>{throw new Error('offline');},async()=>new Response('',{status:500})]){
   const {post,base,headers}=await fixture(t,{fetcher});assert.equal((await post()).status,503);
@@ -47,6 +47,19 @@ test('malformed model output, invalid schema, upstream offline and STT invalid a
  }
  const {base,headers}=await fixture(t,{fetcher:async()=>Response.json({error:'bad audio'},{status:400})});
  assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:'bad'})).status,400);
+});
+
+test('Qwen retries malformed output once with the same transcript and history',async t=>{
+ for(const first of [()=>Response.json({message:{content:'{"reply":'}}),()=>Response.json({message:{content:'{"reply":"","corrected":"","feedback":""}'}}),()=>Response.json(null),()=>new Response('broken JSON')]){
+  const requests=[];const {post}=await fixture(t,{fetcher:async(url,options)=>{requests.push(JSON.parse(options.body));return requests.length===1?first():good();}});
+  assert.equal((await post({language:'en',level:'A1',text:'No, my name is Bao.',history:[{user:'My name is Ba.',ai:'Hello Ba!'}]})).status,200);
+  assert.equal(requests.length,2);assert.deepEqual(requests[0].messages[1],requests[1].messages[1]);assert.equal(requests[1].options.temperature,0);
+ }
+});
+
+test('Qwen retry shares the request timeout and does not start a third attempt',async t=>{
+ let attempts=0;const {post}=await fixture(t,{timeout:40,fetcher:async(url,{signal})=>{attempts++;if(attempts===1)return Response.json({message:{content:'invalid'}});await new Promise((resolve,reject)=>{if(signal.aborted)reject(signal.reason);else signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});}});
+ assert.equal((await post()).status,504);assert.equal(attempts,2);
 });
 test('timeout aborts upstream and releases slot',async t=>{
  let calls=0;const {post}=await fixture(t,{timeout:40,fetcher:async(url,{signal})=>{if(++calls>1)return good();await new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));}});

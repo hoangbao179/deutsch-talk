@@ -119,10 +119,18 @@ JSON: {"corrected":"","feedback":"Hãy nhập câu trả lời bằng tiếng Đ
 /no_think`;
       // Bound history by characters as well as turns to leave context for output.
       while(history.length&&JSON.stringify(history).length>context)history.shift();
-      const r=await fetcher(ollama+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,stream:false,think:false,format:schema,keep_alive:'15m',options:{num_ctx:context,num_predict:output,temperature:0.3},messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({history,utterance:input.text.trim()})}]}),signal:controller.signal});
-      if(!r.ok)throw fail(503,'Ollama chưa sẵn sàng. Kiểm tra model.');
-      const data=await r.json();let out;try{out=JSON.parse(data.message?.content);}catch{throw fail(502,'AI trả dữ liệu không hợp lệ. Thử lại.');}
-      if(!out||!['reply','corrected','feedback'].every(k=>typeof out[k]==='string')||!out.reply.trim())throw fail(502,'AI trả dữ liệu không hợp lệ.');
+      let data,out;
+      // Retry malformed output once, within the same queue slot and request deadline.
+      for(let attempt=0;attempt<2;attempt++){
+        controller.signal.throwIfAborted();
+        const instruction=system+(attempt?'\nLần trước kết quả không đúng định dạng. Chỉ trả một JSON hoàn chỉnh với reply, corrected, feedback là chuỗi. Viết thật ngắn, không giải thích ngoài JSON.':'');
+        const r=await fetcher(ollama+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,stream:false,think:false,format:schema,keep_alive:'15m',options:{num_ctx:context,num_predict:output,temperature:attempt?0:0.3},messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({history,utterance:input.text.trim()})}]}),signal:controller.signal});
+        if(!r.ok)throw fail(503,'Ollama chưa sẵn sàng. Kiểm tra model.');
+        out=null;
+        try{data=await r.json();out=JSON.parse(data?.message?.content);}catch(error){if(!(error instanceof SyntaxError))throw error;}
+        if(out&&['reply','corrected','feedback'].every(k=>typeof out[k]==='string')&&out.reply.trim())break;
+        if(attempt===1)throw fail(502,'AI trả dữ liệu không hợp lệ sau khi đã tự thử lại. Nhấn Thử lại AI.');
+      }
       // An unchanged sentence must not be accompanied by an invented correction.
       if(out.corrected.trim()===input.text.trim())out.feedback='AI không đề xuất sửa ngữ pháp cho câu này.';
       return json(res,200,{reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,tokens:data.eval_count??null,tps:data.eval_duration>0?Math.round(data.eval_count*1e9/data.eval_duration):null});

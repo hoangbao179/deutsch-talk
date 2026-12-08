@@ -51,7 +51,7 @@ function createTurn(blob, session) {
   box.append(audio,transcript,error,retry);
   const turn = {blob,url,audio,transcript,error,retry,language:session.language,level:session.level,conversation,number:turns.length+1,text:'',metadata:{durationMs:Math.round(performance.now()-session.started),bytes:blob.size,mime:blob.type,track:session.trackAtStart,observedPeak:session.observedPeak}};
   turns.push(turn);
-  retry.onclick = () => runTurn(turn);
+  retry.onclick = () => runTurn(turn,turn.retryAI);
   audio.onplay = () => {
     audio.muted = false; audio.defaultMuted = false; audio.volume = 1;
     diagnostics.latestRecording = turn.metadata; renderDebug();
@@ -200,21 +200,26 @@ async function request(path, body, type, op, turn) {
     throw error;
   } finally { clearTimeout(timer); if (pending === current) { pending = null; controls(); } }
 }
-async function runTurn(turn) {
+async function runTurn(turn, aiOnly = false) {
   if (opening || capture || finalizing || working() || turn.conversation !== conversation) return;
   const op = ++operation; stopSpeech(); turn.error.hidden = true;
-  if (!turn.text) turn.transcript.textContent = 'Đang nhận diện…';
-  setState('TRANSCRIBING','Đang nhận diện giọng nói…');
   try {
-    if (turn.blob.size > 3*1024*1024) throw new Error('Bản thu vượt 3 MiB. Audio vẫn nghe được; hãy thu lượt ngắn hơn để nhận diện.');
-    const data = await request('/api/transcribe?language='+turn.language,turn.blob,turn.blob.type,op,turn);
-    if (op !== operation) return;
-    if (!data.text?.trim()) throw new Error('Whisper chưa nhận diện được chữ. Hãy nghe lại bản thu và thử lại.');
-    turn.text = data.text; turn.transcript.textContent = data.text;
-    diagnostics.sttMs = data.wallMs; el.metrics.textContent = 'STT '+data.wallMs+'ms';
-    await sendToAI(data.text,turn.language,turn.level,turn,op);
+    if (!aiOnly || !turn.text) {
+      turn.retryAI = false; turn.retry.textContent = 'Nhận diện lại';
+      if (!turn.text) turn.transcript.textContent = 'Đang nhận diện…';
+      setState('TRANSCRIBING','Đang nhận diện giọng nói…');
+      if (turn.blob.size > 3*1024*1024) throw new Error('Bản thu vượt 3 MiB. Audio vẫn nghe được; hãy thu lượt ngắn hơn để nhận diện.');
+      const data = await request('/api/transcribe?language='+turn.language,turn.blob,turn.blob.type,op,turn);
+      if (op !== operation) return;
+      if (!data.text?.trim()) throw new Error('Whisper chưa nhận diện được chữ. Hãy nghe lại bản thu và thử lại.');
+      turn.text = data.text; turn.transcript.textContent = data.text;
+      diagnostics.sttMs = data.wallMs; el.metrics.textContent = 'STT '+data.wallMs+'ms';
+    }
+    turn.retryAI = true; turn.retry.textContent = 'Thử lại AI';
+    await sendToAI(turn.text,turn.language,turn.level,turn,op);
+    if (op === operation) { turn.retryAI = false; turn.retry.textContent = 'Nhận diện lại'; }
   } catch (error) {
-    if (op === operation) { if (!turn.text) turn.transcript.textContent = 'Chưa có transcript.'; errorFor(turn,error.message); setState('ERROR'); }
+    if (op === operation) { if (!turn.text) turn.transcript.textContent = 'Chưa có transcript.'; errorFor(turn,(turn.retryAI ? 'Lỗi AI trả lời: ' : 'Lỗi nhận diện: ')+error.message); setState('ERROR'); }
   } finally { if (op === operation) controls(); }
 }
 function refreshVoices() {

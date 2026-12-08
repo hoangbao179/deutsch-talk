@@ -53,6 +53,8 @@ Màn hình chính chỉ có chat, ngôn ngữ, trạng thái, waveform và các 
 
 **Settings** chứa mic, cấp quyền, test 5 giây, trình độ, voice và hội thoại mới. Thông số kỹ thuật và tùy chọn xử lý âm thanh nằm trong mục thu gọn. Mỗi lượt có player riêng và nút **Nhận diện lại** dùng đúng Blob gốc. Lỗi Whisper, timeout hoặc Qwen không xóa audio; lỗi hiện dưới bản thu tương ứng.
 
+Nếu Qwen trả JSON sai cấu trúc, backend tự thử thêm một lần với cùng transcript/lịch sử, trong timeout chung. Nếu AI vẫn lỗi, bubble giữ transcript và hiện **Thử lại AI**, chỉ gửi lại text cho Qwen, không chạy Whisper lại. Lỗi nhận diện và lỗi AI trả lời có nhãn riêng; audio luôn được giữ.
+
 MediaRecorder dùng trực tiếp stream của microphone đã chọn. Sau stop, chờ final dataavailable và onstop, tạo Blob/player rồi mới giải phóng tracks và gửi Whisper. Meter/waveform không quyết định khi nào dừng; meter lỗi không chặn recorder. Tab bị ẩn dừng và giữ bản thu. Voice thiếu/autoplay lỗi được báo ở câu AI; có nút nghe lại.
 
 ### Debug khi capture đã có giọng

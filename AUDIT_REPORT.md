@@ -431,3 +431,12 @@ Theo yêu cầu tiếp theo của chủ máy ngày 08/12/2026: đã commit bản
 Màn hình chính bỏ nút Dừng bên cạnh mic. Khi đang thu, dòng chữ nhỏ ghi “Nhấn lại để dừng nói”; nhấn mic lần hai vẫn hoàn tất audio và tự gửi Whisper → Qwen → TTS. Hủy request/dừng TTS/thu không gửi nằm trong Settings, tên “Hủy xử lý hiện tại · giữ bản thu”, giữ nguyên audio. Nút hủy và nút kết thúc thu có hành vi khác nhau, nay không nằm cạnh nhau trên màn hình chính.
 
 `npm run check`: PASS; `npm test`: 30/30 PASS. Hai test yêu cầu mật khẩu cũ đã bỏ; kiểm tra route không Authorization trả200, không có WWW-Authenticate và POST không custom header vẫn bị từ chối. Các test giữ audio/lifecycle/timeout/ngôn ngữ vẫn qua. Không tự push GitHub.
+
+
+## 22. Tự retry Qwen khi kết quả sai cấu trúc
+
+Backend thử tối đa hai lần sinh câu trả lời (một lần gốc, một retry) khi JSON không parse được, thiếu/sai kiểu reply/corrected/feedback hoặc reply rỗng. Retry giữ nguyên transcript/lịch sử/ngôn ngữ, yêu cầu JSON ngắn hơn và temperature 0. Cả hai lần dùng cùng queue slot, AbortSignal và deadline; lỗi mạng/upstream không tự lặp. Không chạy lại STT hoặc lưu phản hồi model gốc.
+
+Frontend phân biệt Lỗi nhận diện và Lỗi AI trả lời. Sau khi Whisper đã có transcript, lỗi AI hoặc hủy bước AI giữ transcript/audio và nút Thử lại AI chỉ gọi /api/chat. Nhận diện lỗi vẫn có nút Nhận diện lại dùng Blob gốc. Lần AI thành công không ghi trùng lịch sử/bubble từ lần lỗi.
+
+Kiểm tra: npm run check PASS, npm test 32/32 PASS. Các test gồm malformed/schema/JSON envelope rồi thành công, tối đa hai lần khi vẫn lỗi, cùng transcript/lịch sử, timeout ở retry và frontend không gọi STT lại khi AI lỗi. Restart riêng web có kiểm tra PID/start-time/executable; .env không đổi, giữ STT/Ollama/tunnel. Ngrok phục vụ JS mới HTTP200 và health ready. API Qwen thật trả lời “Hello Bao!” cho transcript “No, my name is Bao.” với lịch sử tên Ba. Nhánh model sai định dạng được kiểm tra bằng mock, không khẳng định đã tái hiện phản hồi lỗi gốc của người dùng. Không kiểm thử microphone vật lý trong phiên này. Không push GitHub.

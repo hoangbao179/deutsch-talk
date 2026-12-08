@@ -69,7 +69,11 @@ test('Whisper empty/error and Ollama failure remain attached to the original aud
   b.harness.response=async(path,opts)=>{if(path.startsWith('/api/transcribe')){if(failure==='empty')return Response.json({error:'Bản thu im lặng',code:'SILENT_AUDIO',diagnostics:{rms:0,peak:0}},{status:422});if(failure==='timeout')return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(new DOMException('Timeout','AbortError')),{once:true}));return Response.json({text:'Hello!',ms:20});}return Response.json({error:'Ollama offline'},{status:503});};
   await b.get('talk').onclick();await b.get('talk').onclick();await settle();if(failure==='timeout')await b.advance(70000);
   const turn=vm.runInContext('turns[0]',b.context),url=turn.url;assert.equal(turn.audio.src,url);assert.equal(turn.error.hidden,false);assert.equal(b.revoked.length,0);if(failure==='llm')assert.equal(turn.transcript.textContent,'Hello!');
-  b.harness.response=null;await turn.retry.onclick();await settle();assert.equal(turn.url,url);assert.equal(turn.error.hidden,true);assert.equal(turn.transcript.textContent,'Ich lernen Deutsch.');
+  const sttCalls=b.calls.filter(x=>x.path.startsWith('/api/transcribe')).length;
+  if(failure==='llm')assert.equal(turn.retry.textContent,'Thử lại AI');
+  b.harness.response=null;await turn.retry.onclick();await settle();assert.equal(turn.url,url);assert.equal(turn.error.hidden,true);assert.equal(turn.transcript.textContent,failure==='llm'?'Hello!':'Ich lernen Deutsch.');
+  assert.equal(b.calls.filter(x=>x.path.startsWith('/api/transcribe')).length,sttCalls+(failure==='llm'?0:1));
+  if(failure==='llm')assert.equal(JSON.parse(b.calls.filter(x=>x.path==='/api/chat').at(-1).opts.body).text,'Hello!');
  }
 });
 test('stopping a pending backend request never removes audio or locks the mic',async()=>{
