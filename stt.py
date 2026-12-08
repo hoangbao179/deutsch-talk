@@ -4,6 +4,7 @@ import json
 import os
 import time
 import threading
+import math
 from urllib.parse import urlsplit, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from faster_whisper import WhisperModel
@@ -36,12 +37,16 @@ class BoundedServer(ThreadingHTTPServer):
         finally:
             self.slots.release()
 
-def decode_bounded(raw):
+def decode_bounded(raw, with_info=False):
     """Stop decoding at the limit, before allocating an arbitrarily long waveform."""
     chunks, total = [], 0
     with av.open(io.BytesIO(raw)) as container:
+        stream = container.streams.audio[0]
+        source = {"container": container.format.name, "codec": stream.codec_context.name}
         resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
         for frame in container.decode(audio=0):
+            source["sourceSampleRate"] = frame.sample_rate
+            source["sourceChannels"] = len(frame.layout.channels)
             for output in resampler.resample(frame):
                 total += output.samples
                 if total > 16000 * 30:
@@ -54,7 +59,15 @@ def decode_bounded(raw):
             chunks.append(output.to_ndarray().reshape(-1))
     if not total:
         raise ValueError("Empty audio")
-    return np.concatenate(chunks).astype(np.float32) / 32768.0
+    audio = np.concatenate(chunks).astype(np.float32) / 32768.0
+    if with_info:
+        rms = float(np.sqrt(np.mean(audio.astype(np.float64) ** 2)))
+        source.update({"decodedSampleRate": 16000, "decodedChannels": 1,
+                       "decodedSamples": len(audio), "durationMs": round(len(audio) / 16),
+                       "rms": round(rms, 8), "peak": round(float(np.max(np.abs(audio))), 8),
+                       "dbfs": round(20 * math.log10(rms), 2) if rms else None})
+        return audio, source
+    return audio
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -81,9 +94,13 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path != "/transcribe":
             return self.send_json(404, {"error": "Not found"})
-        language = parse_qs(url.query, keep_blank_values=True).get("language", ["de"])[0]
+        params = parse_qs(url.query, keep_blank_values=True)
+        language = params.get("language", ["de"])[0]
         if language not in ("de", "en"):
             return self.send_json(400, {"error": "Invalid language"})
+        vad = params.get("vad", ["on"])[0]
+        if vad not in ("on", "off") or (vad == "off" and params.get("debug") != ["1"]):
+            return self.send_json(400, {"error": "VAD override requires explicit debug mode"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -95,15 +112,26 @@ class Handler(BaseHTTPRequestHandler):
         try:
             start = time.perf_counter()
             raw = self.rfile.read(size)
+            if len(raw) != size:
+                return self.send_json(400, {"error": "Incomplete audio upload"})
             # Decode in memory; never save student audio to disk.
-            audio = decode_bounded(raw)
-            if not 0 < len(audio) <= 16000 * 30:
-                return self.send_json(400, {"error": "Audio must be under 30 seconds"})
-            segments, _ = model.transcribe(audio, language=language, beam_size=1, vad_filter=True, condition_on_previous_text=False)
+            try:
+                audio, diagnostics = decode_bounded(raw, with_info=True)
+            except Exception:
+                return self.send_json(400, {"error": "Invalid audio or duration over 30 seconds"})
+            diagnostics.update({"language": language, "vad": vad == "on", "uploadBytes": size})
+            if not np.any(audio):
+                return self.send_json(200, {"text": "", "code": "SILENT_AUDIO", "diagnostics": diagnostics,
+                                            "ms": round((time.perf_counter()-start)*1000)})
+            segments, info = model.transcribe(audio, language=language, task="transcribe", beam_size=1,
+                                              vad_filter=vad == "on", condition_on_previous_text=False)
             text = " ".join(s.text.strip() for s in segments).strip()
-            self.send_json(200, {"text": text, "ms": round((time.perf_counter()-start)*1000)})
+            diagnostics["durationAfterVadMs"] = round(info.duration_after_vad * 1000)
+            code = "OK" if text else "NO_SPEECH_AFTER_VAD" if info.duration_after_vad == 0 else "EMPTY_TRANSCRIPT"
+            self.send_json(200, {"text": text, "code": code, "diagnostics": diagnostics,
+                                 "ms": round((time.perf_counter()-start)*1000)})
         except Exception:
-            self.send_json(400, {"error": "Could not transcribe audio"})
+            self.send_json(503, {"error": "STT inference failed"})
         finally:
             lock.release()
 

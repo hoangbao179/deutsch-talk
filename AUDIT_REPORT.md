@@ -4,6 +4,8 @@ Ngày kiểm tra: 08/12/2026, múi giờ Asia/Bangkok. Repository local: `D:\Cod
 
 > Cập nhật theo yêu cầu tiếp theo: bản hiện tại dùng http://localhost:31789 và hỗ trợ hội thoại Đức/Anh. Số đo và các tham chiếu cổng 3000 bên dưới thuộc phiên audit ban đầu.
 
+> **Phiên sửa microphone / Auto Conversation mới nhất:** xem mục 18. Các mục 1–17 là kết quả của các phiên trước, không phải chứng nhận microphone máy khác đã hoạt động.
+
 ## 1. Executive Summary
 
 Prototype đã được cài môi trường và chạy local với Node.js, Ollama/Qwen3 4B GPU, faster-whisper Small CPU INT8. Health endpoint xác nhận web, Ollama, model và STT sẵn sàng. Có thể truy cập http://localhost:31789 bằng tài khoản `demo`; mật khẩu nằm trong `.env` local. `scripts/start.ps1` khởi động, chờ service, warm-up model rồi báo URL; không mở tunnel.
@@ -214,6 +216,114 @@ Kiểm tra bổ sung:
 - Chat tiếng Anh đã warm: HTTP **487–544 ms** trong 3 ca thử; nhận diện audio Anh **1.185 ms** phía gateway (**1.190 ms** HTTP).
 - Audio Anh do giọng SAPI tiếng Anh cài sẵn trên Windows tạo local, nội dung `Hello, my name is Bao. I am learning English.`; Whisper nhận đúng câu mẫu. Đây là audio tổng hợp, không chứng nhận microphone hay SpeechSynthesis trong browser.
 
-## Trạng thái Git
+## 18. Sửa microphone và Auto Conversation (source local mới nhất)
 
-Theo yêu cầu người dùng, commit toàn bộ thay đổi source, scripts, tests và tài liệu của phiên audit cùng bổ sung Đức/Anh vào branch dev. Không push lên GitHub. `.env`, venv, model, audio fixture, log/PID và kết quả raw vẫn bị Git ignore và không thuộc commit. Các trạng thái staged/unstaged cũ đã được thay bằng nội dung cuối để commit.
+### Kết luận root cause
+
+Người dùng xác nhận lỗi xảy ra trên **một máy khác**, truy cập ngrok bằng **Chrome và Firefox** đã được cấp quyền. Chưa nhận được audio hoặc số đo từ microphone của máy đó. **Chưa xác định root cause vật lý**; không kết luận mic quá nhỏ, model lỗi hoặc VAD là nguyên nhân trên máy người dùng, và chưa có căn cứ yêu cầu nói to hơn.
+
+Finding xác nhận được trong source trước sửa: nhánh transcript rỗng tại `server.mjs` (bản HEAD trước sửa dòng 83) luôn trả cùng lỗi HTTP 422, làm mất toàn bộ thông tin phân biệt mic im lặng, VAD loại audio hay Whisper không tạo chữ. `stt.py` trước sửa không trả RMS/peak/duration_after_vad; `public/app.js` không đo tín hiệu, không có preview nên không có bằng chứng phía client để chẩn đoán. Ngôn ngữ de/en trong source hiện có đã được truyền đúng; không phát hiện hardcode de cho lựa chọn en.
+
+Sau sửa, API giữ diagnostics và mã `SILENT_AUDIO` / `NO_SPEECH_AFTER_VAD` / `EMPTY_TRANSCRIPT`. Decode lỗi/dài quá giới hạn trả 400, lỗi inference STT trả 503. Audio toàn samples 0 được phát hiện trước inference; VAD mặc định vẫn bật.
+
+Bằng chứng kiểm soát trên **mẫu tổng hợp đã biết có lời nói**: giảm amplitude 46 dB tạo audio RMS 0,00044034 (−67,12 dBFS), peak 0,00482178. VAD giữ 3.999/4.559 ms và nhận `My name is Bow. I am learning English`, mất phần Hello. Thử lại **đúng bytes đó**, explicit debug không VAD, giữ đủ 4.559 ms và nhận `Hello, my name is Bao. I am learning English.`. Đây là ca chứng minh cần phân biệt VAD với input; **không chứng minh nguyên nhân lỗi của mic máy khác** và không có thay đổi tắt VAD toàn hệ thống.
+
+### File / vị trí thay đổi
+
+| File | Vị trí / nội dung |
+| --- | --- |
+| public/app.js | `:157` meter, `:187` openMic, `:277` startManual, `:224` acceptPcm, `:352` transcribeClip, `:391` playAI, `:116` cancel: state machine, đo tín hiệu, preview, VAD, hủy/cleanup và TTS recovery |
+| public/audio-core.js | Signal math RMS/peak/dBFS; SpeechGate; bounded PreRoll 400ms; WAV PCM16 |
+| public/pcm-worklet.js | Gom PCM thật từ audio rendering thread; 0 output, không phát input ra loa |
+| public/index.html / style.css | Manual/Auto, waveform/meter/timer, preview, threshold/calibration, debug và nút tắt mic mọi trạng thái |
+| server.mjs | `:94` phân biệt transcript rỗng; serve audio assets; validate de/en, debug VAD; giữ diagnostics qua 422; queue/auth/limits hiện có được giữ |
+| stt.py | `:40` decode_bounded(..., with_info=True), `:124` silent detection, `:129` durationAfterVadMs; metadata codec/rate/channel, RMS/peak/dBFS, VAD duration và task transcribe |
+| test/audio-core.test.mjs | Math, silence/noise/minimum duration/hesitation/max turn/pre-roll/WAV/worklet |
+| test/frontend.test.mjs | State machine và resource lifecycle, mic exact, preview, languages, TTS/cancel/timeout/error paths |
+| test/server.test.mjs / test/stt_test.py | Preserve diagnostics, VAD override guard và decoded stats |
+| test/audio_pipeline.py | API integration Đức/Anh, nhiều codec, silence/noise, duration, controlled VAD comparison |
+| package.json / README.md / AUDIT_REPORT.md | Check audio scripts; hướng dẫn đo và báo cáo |
+
+Các thay đổi chưa commit từ trước về password opt-in, ngrok/stop scripts và .env.example được giữ nguyên. Không ghi đè `.env`, không đổi password/cổng/model, không tải thêm model hoặc frontend framework. Không commit/push trong phiên này. Khi restart project, tunnel đang có đã dừng và **không được mở lại**, web chỉ chạy localhost:31789.
+
+### Pipeline và trạng thái vận hành
+
+`IDLE → LISTENING → RECORDING → TRANSCRIBING → THINKING → SPEAKING → LISTENING`, có ERROR/CANCELLED. Mỗi capture/request có epoch; callback trễ không được gửi lại hoặc bật mic sau khi đã dừng. Double click và upload trùng được chặn.
+
+Manual vẫn dùng MediaRecorder và đợi dataavailable/onstop để tạo **file hoàn chỉnh**. Mặc định dừng ở bước preview; người dùng nghe lại rồi chủ động gửi STT. Có thể bỏ preview-first để giữ hành vi tự nhận diện ngay sau stop. File MIME/type/byte/duration hiển thị sau khi kết thúc. `getUserMedia` dùng deviceId exact khi chọn mic; panel trả cả requested ID và track settings thực.
+
+Auto dùng AudioWorklet PCM, RMS threshold mặc định −42 dBFS (chỉnh −65..−15), tối thiểu 400ms trên ngưỡng, pre-roll ring 400ms, silence mặc định 1.800ms (chỉnh 1.000..4.000), max nói 25s. Nghe im lặng chưa phát sinh turn; burst ngắn bị discard. Hiệu chuẩn nền lấy mức 95th percentile trong 1,5s rồi cộng 10dB và clamp vào khoảng hỗ trợ. Khi hoàn tất lượt, mic/tracks bị tắt trước STT/LLM/TTS. AudioContext Auto đã unlock được suspend để dùng lại sau TTS; được close khi dừng/lỗi/ẩn trang. Mỗi lượt tạo một WAV mono 16k; nếu device/context có sample rate khác, OfflineAudioContext resample trước encode. Không ép context 16k khi mở mic để tránh vấn đề khác sample rate ở Firefox.
+
+Visualizer dùng AnalyserNode/getFloatTimeDomainData/requestAnimationFrame; waveform là data thật, phóng đại hiển thị ×8, số đo debug không phóng đại. Track listeners, worklet port/node, nguồn audio, animation frame, timer, fetch và blob URL được cleanup. Không nối input microphone ra loa. Nút cancel luôn có thể tắt mic/request/TTS. Tab bị ẩn cũng dừng capture.
+
+TTS chỉ đọc reply theo voice de/en, giữ strong reference utterance, có watchdog cho autoplay/start/end. Kết thúc TTS chờ 350ms rồi mới nghe tiếp nếu Auto vẫn bật. Lỗi/voice thiếu/autoplay bị chặn dừng Auto và hiển thị cách thử lại, không lặp bật mic ngoài ý muốn. TTS latency UI là thời gian đến event onstart, **không phải TTFA âm thanh đo bằng thiết bị**.
+
+Preview dùng URL.createObjectURL và revoke khi thay bản thu/reset/pagehide. Audio chỉ ở RAM/tab và RAM service; debug chỉ có technical metadata, không log raw audio/transcript/password. Request debug không VAD chỉ bật sau khi người dùng đã phát preview và tích xác nhận bản thu có lời nói; Node và STT cùng yêu cầu `debug=1&vad=off`. Ngôn ngữ de/en đi xuyên suốt, Whisper task transcribe, không dịch transcript.
+
+### Automated tests phiên này
+
+- `npm run check`: PASS, gồm cả audio-core.js và pcm-worklet.js.
+- `npm test`: **31/31 PASS**, bao gồm HTTP loopback thật với upstream mock, DOM/MediaRecorder/AudioContext/Worklet/TTS mock và signal math thật.
+- `.venv/Scripts/python.exe -m py_compile stt.py test/audio_pipeline.py`: PASS.
+- `.venv/Scripts/python.exe test/stt_test.py`: **4/4 PASS**, decoder PyAV thật, metadata và giới hạn 30 giây.
+- `test/audio_pipeline.py`: **PASS trên Node + Whisper + Ollama thật**. Codec test chuyển mã bằng PyAV trong RAM; không dùng microphone.
+
+Các ca Node cover: chọn đúng device, track cleanup, preview trước STT, transcript gốc/chỉnh sửa, chuyển Đức/Anh, silence/short noise, minimum speech, ngập ngừng, max 25s, pre-roll, queue/cancel/timeout, callback cũ, disconnect, no-signal, TTS missing/error/autoplay block và không thu trong lúc SPEAKING. API outage Ollama/Whisper được kiểm soát bằng mock; không tắt các dịch vụ khác để tạo lỗi.
+
+### Thông số audio và integration thực tế
+
+Các số dưới đây từ audio **public hoặc tổng hợp**, không phải microphone máy người dùng. Nguồn Đức/Anh ghi ở scripts/FIXTURE.md; dữ liệu test trong `.runtime/audio-pipeline-results.json` (ignored).
+
+| Mẫu | Bytes | Rate / channel nguồn | Duration decode | RMS / peak | dBFS | VAD giữ | STT gateway / HTTP |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| English WAV, pcm_s16le | 201.102 | 22.050Hz / 1 | 4.559ms | 0,08924968 / 0,96508789 | −20,99 | 4.559ms | 1.224 / 1.229ms |
+| German Ogg, vorbis | 13.881 | 44.100Hz / 1 | 1.420ms | 0,09987373 / 0,74182129 | −20,01 | 1.276ms | 1.132 / 1.134ms |
+| English WebM, opus | 36.454 | 48.000Hz / 1 | 4.559ms | 0,08757460 / 0,94366455 | −21,15 | 4.559ms | 1.160 / 1.161ms |
+| English MP4, aac | 35.059 | 48.000Hz / 1 | 4.565ms | 0,08852292 / 0,96191406 | −21,06 | 4.565ms | 1.186 / 1.187ms |
+
+Tất cả decode về mono 16.000Hz. English bình thường nhận đúng câu mẫu, German nhận `Hallo!`. Cùng transcript đó gửi Qwen thành công: LLM gateway/HTTP English **540/541ms**, German **389/390ms**. Tổng thời gian HTTP STT+LLM đo ở client test: English **1.770ms**, German **1.524ms**, chưa gồm TTS và thời gian người dùng thu/xem preview.
+
+Digital silence 1s: RMS=0, peak=0, HTTP422 `SILENT_AUDIO`, không inference. Noise nền có seed, RMS=0,0009917 (−60,07dBFS): VAD giữ 0ms, HTTP422, không gửi LLM. WAV dài 31s: HTTP400. Debug VAD off thiếu explicit debug: HTTP400. Mẫu attenuated và VAD-on/off so sánh ở phần root cause.
+
+Không có số đo TTS thật, tổng end-to-end tới loa hay microphone trên máy khác. Không ghi số liệu giả cho các mục đó.
+
+### Tình trạng Manual / Auto / Live và phần còn lại
+
+| Chế độ | Kết quả đã chứng minh | Chưa chứng minh |
+| --- | --- | --- |
+| Manual | Preview/cleanup/state qua mock; codec/file → STT → LLM qua audio thực | Thu mic / nghe loa thật trong Chrome/Firefox trên máy người dùng |
+| Auto Conversation | VAD/pre-roll/hesitation/timing/state/cancellation/TTS recovery qua mock | Chạy vòng hội thoại với AudioWorklet + mic + SpeechSynthesis trong browser thật |
+| Live Transcription | **Chưa triển khai / chưa bật**; không dùng cloud STT | Chưa đo streaming latency/accuracy |
+
+Đánh giá live transcript: Web Speech interim có thể đi ra dịch vụ browser/cloud, không được chọn. Chunk Whisper làm tăng tải, đòi decoder/context và backpressure; không thể coi mỗi MediaRecorder chunk là file độc lập. Phiên này ưu tiên final transcript chính xác mỗi lượt, không thêm flag rỗng hoặc thay framework. AudioWorklet hiện chỉ phục vụ capture/VAD cho một WAV hoàn chỉnh, không streaming partial vào Qwen.
+
+Giới hạn còn lại: RMS không phân biệt ngôn ngữ/người nói với tiếng ồn lớn liên tục; cần hiệu chuẩn thực tế, có thể có false turn nếu noise cao hơn threshold trên 400ms. Server Whisper VAD vẫn là lớp lọc tiếp theo nhưng cũng không bảo đảm mọi audio noise đều bị loại. Chưa có bản thu/gain/noise floor của mic máy khác nên root cause người dùng còn mở. Chưa chứng nhận Android/iOS, AudioWorklet / OfflineAudioContext / autoplay cụ thể của từng browser, physical feedback/echo hoặc nút mute phần cứng. Không đánh dấu physical microphone test thành công.
+
+Cách kiểm tra tiếp: ở UI mới, chọn đúng ngôn ngữ và mic, bật debug, dùng Manual ghi một câu bình thường, nhìn meter và nghe preview. Nếu preview im lặng, kiểm tra input device/mute/OS gain. Nếu nghe rõ mà STT rỗng, xem mã lỗi, RMS, durationAfterVadMs và dùng explicit retry-no-VAD khi đã xác nhận có lời nói. Chỉ cân nhắc tăng mức input sau khi có số đo / bản thu xác nhận quá nhỏ.
+
+## Trạng thái Git phiên microphone
+
+Giữ các thay đổi chưa commit trước đó. Phiên này không chạy git add, commit hoặc push. `.env` vẫn ignored, không đổi password/cấu hình hợp lệ. Xem git status cuối để review cả thay đổi cũ lẫn mới trước khi commit.
+
+Health cuối: web/Ollama/model/STT đều OK. GET /, /audio-core.js, /pcm-worklet.js, /app.js đều HTTP200 với auth. Các port 31789/8001/11434 chỉ bind 127.0.0.1; không có ngrok inspector 4040 listening.
+
+```text
+ M .env.example
+ M AUDIT_REPORT.md
+ M README.md
+ M package.json
+ M public/app.js
+ M public/index.html
+ M public/style.css
+ M scripts/stop.ps1
+ M scripts/tunnel.ps1
+ M server.mjs
+ M stt.py
+ M test/frontend.test.mjs
+ M test/server.test.mjs
+ M test/stt_test.py
+?? public/audio-core.js
+?? public/pcm-worklet.js
+?? test/audio-core.test.mjs
+?? test/audio_pipeline.py
+```

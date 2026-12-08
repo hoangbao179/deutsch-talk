@@ -26,5 +26,16 @@ class DecoderTests(unittest.TestCase):
         with self.assertRaises(Exception):
             decode_bounded(b'not audio')
 
+
+    def test_actual_audio_stats(self):
+        import numpy as np
+        audio, stats = decode_bounded(wav(1), with_info=True)
+        self.assertEqual(stats['decodedSampleRate'], 16000)
+        self.assertEqual(stats['sourceChannels'], 1)
+        self.assertEqual(stats['durationMs'], 1000)
+        self.assertEqual(stats['rms'], 0)
+        self.assertIsNone(stats['dbfs'])
+        self.assertEqual(np.max(audio), 0)
+
 if __name__ == '__main__':
     unittest.main()

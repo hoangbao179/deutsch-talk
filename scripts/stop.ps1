@@ -1,5 +1,5 @@
 ﻿. "$PSScriptRoot/common.ps1"
-foreach ($name in @('web', 'stt', 'ollama')) {
+foreach ($name in @('ngrok', 'web', 'stt', 'ollama')) {
     $state = Join-Path $Runtime "$name.json"
     if (!(Test-Path $state)) { continue }
     $saved = Get-Content $state -Raw | ConvertFrom-Json

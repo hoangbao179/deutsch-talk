@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-const files = {'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8']};
+const files = {'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/audio-core.js':['audio-core.js','text/javascript; charset=utf-8'],'/pcm-worklet.js':['pcm-worklet.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8']};
 export const schema = {type:'object', properties:{corrected:{type:'string',description:'The learner sentence with only grammar errors corrected; copy exactly if already correct.'},feedback:{type:'string',description:'Brief explanation in Vietnamese only.'},reply:{type:'string',description:'Short response in the selected learning language and one relevant follow-up question.'}},required:['corrected','feedback','reply'],additionalProperties:false};
 const digest = s => createHash('sha256').update(s).digest();
 const fail = (status,message) => Object.assign(new Error(message),{status});
@@ -23,8 +23,8 @@ async function body(req,max,signal){
     req.once('aborted',onAbort);signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)onAbort();
   });
 }
-export function createApp({password=process.env.DEMO_PASSWORD,model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fetch,timeout=Number(process.env.AI_TIMEOUT_MS||60000),rateLimit=Number(process.env.AI_RATE_LIMIT||30),queueMax=Number(process.env.AI_QUEUE_MAX||10)}={}){
-  if(!password||password.length<12||password.startsWith('change-this'))throw new Error('Đặt DEMO_PASSWORD riêng, ít nhất 12 ký tự, trong .env');
+export function createApp({password=process.env.DEMO_PASSWORD,allowWeakPassword=process.env.ALLOW_WEAK_DEMO_PASSWORD==='true',model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fetch,timeout=Number(process.env.AI_TIMEOUT_MS||60000),rateLimit=Number(process.env.AI_RATE_LIMIT||30),queueMax=Number(process.env.AI_QUEUE_MAX||10)}={}){
+  if(!password||password.length<(allowWeakPassword?6:12)||password.startsWith('change-this'))throw new Error('DEMO_PASSWORD không hợp lệ: tối thiểu 12 ký tự, hoặc 6 khi chủ động bật ALLOW_WEAK_DEMO_PASSWORD.');
   const expected=digest('Basic '+Buffer.from('demo:'+password).toString('base64'));
   for(const [key,value] of Object.entries({timeout,rateLimit,queueMax}))if(!Number.isInteger(value)||value<1)throw new Error('Invalid configuration: '+key);
   const localURL=(value,fallback)=>{const u=new URL(value||fallback);if(u.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password)throw new Error('AI services must use loopback HTTP');return u.origin;};
@@ -71,17 +71,30 @@ export function createApp({password=process.env.DEMO_PASSWORD,model=process.env.
     const start=performance.now();
     try{
       if(path==='/api/transcribe'){
-        const language=new URL(req.url,'http://localhost').searchParams.get('language')??'de';
+        const params=new URL(req.url,'http://localhost').searchParams;
+        const language=params.get('language')??'de';
         if(!['de','en'].includes(language))throw fail(400,'Ngôn ngữ không hợp lệ.');
+        const vad=params.get('vad')??'on';
+        if(!['on','off'].includes(vad)||vad==='off'&&params.get('debug')!=='1')throw fail(400,'Chỉ tắt VAD khi chủ động thử lại bản thu trong debug.');
         const type=(req.headers['content-type']||'').split(';')[0].toLowerCase();
         if(!['audio/webm','audio/ogg','audio/mp4','audio/wav','video/webm','video/mp4'].includes(type))throw fail(415,'Định dạng thu âm không hỗ trợ.');
         const audio=await body(req,3*1024*1024,controller.signal);
         if(!audio.length)throw fail(400,'Không có âm thanh.');
-        const r=await fetcher(stt+'/transcribe?language='+language,{method:'POST',headers:{'Content-Type':type},body:audio,signal:controller.signal});
+        const query=new URLSearchParams({language});
+        if(vad==='off'){query.set('debug','1');query.set('vad','off');}
+        const r=await fetcher(stt+'/transcribe?'+query,{method:'POST',headers:{'Content-Type':type},body:audio,signal:controller.signal});
         const data=await r.json();
         if(!r.ok){if(r.status===400||r.status===413)throw fail(r.status,'Âm thanh không hợp lệ hoặc quá dài.');throw fail(503,'STT đang bận hoặc không sẵn sàng.');}
-        if(typeof data.text!=='string'||!data.text.trim())throw fail(422,'Không nhận diện được lời nói. Thử lại.');
-        return json(res,200,{text:data.text.slice(0,1000),ms:Math.round(performance.now()-start)});
+        // Return numeric/technical diagnostics, never log audio or transcript.
+        const diagnostics={...data.diagnostics,uploadBytes:audio.length,uploadMime:type,language,vad:vad==='on'};
+        const ms=Math.round(performance.now()-start);
+        if(typeof data.text!=='string')throw fail(502,'STT trả dữ liệu không hợp lệ.');
+        if(!data.text.trim()){
+          const code=data.code||'EMPTY_TRANSCRIPT';
+          const message=code==='SILENT_AUDIO'?'Bản thu không có tín hiệu âm thanh. Kiểm tra mic đã chọn và nghe lại bản thu.':code==='NO_SPEECH_AFTER_VAD'?'Whisper VAD không giữ lại đoạn có tiếng nói. Nghe lại bản thu; nếu có lời nói, thử lại không VAD trong debug.':'Whisper trả transcript rỗng. Nghe lại bản thu và kiểm tra ngôn ngữ.';
+          return json(res,422,{error:message,code,diagnostics,ms,queueMs});
+        }
+        return json(res,200,{text:data.text.slice(0,1000),ms,queueMs,diagnostics});
       }
       if(!(req.headers['content-type']||'').startsWith('application/json'))throw fail(415,'Cần JSON.');
       let input;try{input=JSON.parse((await body(req,24*1024,controller.signal)).toString('utf8'));}catch(e){if(e.status)throw e;throw fail(400,'JSON không hợp lệ.');}
