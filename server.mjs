@@ -74,14 +74,14 @@ export function createApp({password=process.env.DEMO_PASSWORD,allowWeakPassword=
         const params=new URL(req.url,'http://localhost').searchParams;
         const language=params.get('language')??'de';
         if(!['de','en'].includes(language))throw fail(400,'Ngôn ngữ không hợp lệ.');
-        const vad=params.get('vad')??'on';
-        if(!['on','off'].includes(vad)||vad==='off'&&params.get('debug')!=='1')throw fail(400,'Chỉ tắt VAD khi chủ động thử lại bản thu trong debug.');
+        const vad=params.get('vad')??'off';
+        if(!['on','off'].includes(vad))throw fail(400,'Cấu hình VAD không hợp lệ.');
         const type=(req.headers['content-type']||'').split(';')[0].toLowerCase();
         if(!['audio/webm','audio/ogg','audio/mp4','audio/wav','video/webm','video/mp4'].includes(type))throw fail(415,'Định dạng thu âm không hỗ trợ.');
         const audio=await body(req,3*1024*1024,controller.signal);
         if(!audio.length)throw fail(400,'Không có âm thanh.');
         const query=new URLSearchParams({language});
-        if(vad==='off'){query.set('debug','1');query.set('vad','off');}
+        query.set('vad',vad);
         const r=await fetcher(stt+'/transcribe?'+query,{method:'POST',headers:{'Content-Type':type},body:audio,signal:controller.signal});
         const data=await r.json();
         if(!r.ok){if(r.status===400||r.status===413)throw fail(r.status,'Âm thanh không hợp lệ hoặc quá dài.');throw fail(503,'STT đang bận hoặc không sẵn sàng.');}

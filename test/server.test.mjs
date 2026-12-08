@@ -93,7 +93,7 @@ test('English chat prompt and STT routing use validated learning language',async
  assert.equal((await post({language:'fr',level:'A1',text:'Bonjour'})).status,400);
  const audioHeaders={...headers,'Content-Type':'audio/wav'};
  assert.equal((await fetch(base+'/api/transcribe?language=en',{method:'POST',headers:audioHeaders,body:'audio'})).status,200);
- assert.match(calls[1].url,/\/transcribe\?language=en$/);
+ assert.match(calls[1].url,/\/transcribe\?language=en&vad=off$/);
  assert.equal((await fetch(base+'/api/transcribe?language=fr',{method:'POST',headers:audioHeaders,body:'audio'})).status,400);
 });
 
@@ -103,14 +103,14 @@ test('short demo password requires explicit owner opt-in',()=>{
  assert.throws(()=>createApp({password:'12345',allowWeakPassword:true}));
 });
 
-test('STT preserves silent/VAD diagnostics and VAD-off requires explicit debug flag',async t=>{
- const calls=[];let code='NO_SPEECH_AFTER_VAD';
+test('manual STT defaults to VAD off and preserves per-recording diagnostics',async t=>{
+ const calls=[];let code='EMPTY_TRANSCRIPT';
  const {base,headers}=await fixture(t,{fetcher:async(url,opts)=>{calls.push(url);return Response.json({text:'',code,diagnostics:{rms:.001,peak:.01,durationAfterVadMs:0}});}});
  const upload=query=>fetch(base+'/api/transcribe'+query,{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:'audio'});
- const empty=await upload('?language=en');assert.equal(empty.status,422);const data=await empty.json();assert.equal(data.code,'NO_SPEECH_AFTER_VAD');assert.equal(data.diagnostics.language,'en');assert.equal(data.diagnostics.rms,.001);assert.equal(data.diagnostics.uploadBytes,5);
- assert.equal((await upload('?language=en&vad=off')).status,400);
+ const empty=await upload('?language=en');assert.equal(empty.status,422);const data=await empty.json();assert.equal(data.code,'EMPTY_TRANSCRIPT');assert.equal(data.diagnostics.vad,false);assert.equal(data.diagnostics.language,'en');assert.equal(data.diagnostics.rms,.001);assert.equal(data.diagnostics.uploadBytes,5);
+ assert.equal((await upload('?language=en&vad=off')).status,422);
  assert.equal((await upload('?language=en&vad=invalid&debug=1')).status,400);
- assert.equal((await upload('?language=en&vad=off&debug=1')).status,422);assert.match(calls.at(-1),/debug=1&vad=off/);
+ assert.equal((await upload('?language=en&vad=off&debug=1')).status,422);assert.match(calls.at(-1),/language=en&vad=off/);
  code='SILENT_AUDIO';assert.match((await (await upload('')).json()).error,/không có tín hiệu/);
  assert.equal((await fetch(base+'/audio-core.js',{headers})).status,200);assert.equal((await fetch(base+'/pcm-worklet.js',{headers})).status,200);
 });

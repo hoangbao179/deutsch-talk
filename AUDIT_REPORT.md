@@ -332,6 +332,8 @@ Health cuối: web/Ollama/model/STT đều OK. GET /, /audio-core.js, /pcm-workl
 
 ## 19. Cô lập microphone và tối giản Voice Chat
 
+> Lịch sử phiên trước. Luồng Auto ở mục này đã được thay bằng thu âm hai lần nhấn tại mục 20.
+
 ### Bằng chứng người dùng và kết luận
 
 Bản thu theo người dùng: **5,18 giây, 81,4 KiB, audio/webm;codecs=opus**, player phát hết nhưng **không nghe giọng người dùng**. Không nhận được bytes của bản thu, RMS/peak hoặc trạng thái player từ máy có lỗi. Do đó **chưa xác nhận root cause vật lý**. Dung lượng/thời lượng/MIME chỉ chứng minh có container audio, không chứng minh có tiếng nói. Phiên này ưu tiên capture/playback, không đổi Whisper/Qwen/model hoặc chạy thêm AI để suy diễn nguyên nhân.
@@ -393,3 +395,30 @@ Trạng thái review cuối phiên tối giản (không stage/commit/push):
 ?? public/mic-test.html
 ?? test/mic-test.test.mjs
 ```
+
+## 20. Thu âm hai lần nhấn, audio riêng trong chat
+
+Phiên ngày 08/12/2026 thay luồng Auto bằng MediaRecorder thủ công theo yêu cầu. Mục 19 và các mô tả Auto trước đó là lịch sử.
+
+### Finding và thay đổi
+
+Ở commit trước phiên này (`fb52581`), `public/app.js:78` (`clearClip`) và `:84` (`saveClip`) chỉ giữ một preview dùng chung, revoke URL khi thay bản thu. `:120` (`cancel`) dọn recorder/listeners; nút mic chính tại `:456` đi vào luồng dừng hội thoại. Đây là các nguyên nhân trong code khiến thao tác dừng không bảo đảm tạo một player riêng trong chat. Chưa có bytes audio từ máy người dùng để kết luận nguyên nhân microphone vật lý im lặng.
+
+- `public/app.js:43` tạo bubble audio, Blob và URL riêng từng lượt. Transcript/lỗi/nút nhận diện lại thuộc chính bubble đó. Player reset muted/defaultMuted/volume khi tạo và khi nghe.
+- `:94` gọi recorder.stop một lần, giữ callback đến final dataavailable/onstop. `:74` ghép toàn bộ chunks, tạo player trước cleanup tracks tại `:64` và trước request Whisper. Stop/abort/tab ẩn vẫn giữ bản thu đã hoàn tất.
+- `:202` tự gửi nguyên Blob đến Whisper rồi transcript đến Qwen. Empty transcript, timeout hoặc lỗi Qwen giữ nguyên audio và thông báo lỗi dưới bản thu. Retry dùng lại đúng Blob. TTS chỉ đọc câu AI, có nút nghe lại và không mở mic cho lượt sau.
+- `:282` chỉ revoke các URL khi xóa hội thoại; thu lượt mới, đổi ngôn ngữ và dừng không revoke bản thu trước. Rời trang thật sự giải phóng bộ nhớ; BFCache giữ các URL còn dùng.
+- Mic đã chọn đi vào getUserMedia qua deviceId exact; MediaRecorder dùng chính stream đó. Track enabled/muted/readyState/settings, duration/bytes và meter RMS/peak/waveform có trong thông số. Meter không điều khiển thời điểm dừng và không chặn recorder khi AudioContext lỗi/suspended.
+- Main UI bỏ Auto, Manual mode selector, silence threshold, calibration và các nút gửi STT thủ công. Chỉ còn ngôn ngữ, chat, mic, dừng, text dự phòng và Settings. Giữ trang mic độc lập.
+- Node và faster-whisper mặc định `vad=off`; English truyền `language=en`, German truyền `language=de`. VAD on chỉ còn khả năng gọi trực tiếp cho chẩn đoán cũ; luồng chính không gọi. Không thêm model/framework/database/WebSocket/streaming.
+
+### Kiểm chứng và giới hạn
+
+- `npm run check`: PASS. `npm test`: **32/32 PASS**, gồm thứ tự final chunk → player → cleanup/upload, hai lần nhấn, nhiều URL độc lập, stop/timeout/empty STT/Qwen lỗi/retry, TTS không tự nghe tiếp và suspended meter.
+- Python compile: PASS. `test/stt_test.py`: **4/4 PASS**, dùng decoder thật và model đã cache.
+- `test/audio_pipeline.py`: **12 trường hợp PASS** với STT/Qwen đang chạy. WAV tiếng Anh, Ogg tiếng Đức, WebM/Opus và MP4/AAC có transcript với VAD off; hai mẫu đi tiếp Qwen trả lời. PCM im lặng trả `SILENT_AUDIO` với RMS/peak 0. File mẫu tiếng nói nhỏ vẫn được nhận diện khi VAD off. Kết quả lưu `.runtime/audio-pipeline-results.json` (ignored).
+- Các file âm thanh kiểm thử là fixture/synthetic; chúng không chứng minh microphone của người dùng đã thu được giọng. **Chưa xác minh microphone vật lý, nghe lại giọng thật hoặc TTS nghe được trên Chrome/Firefox của máy người dùng.**
+- Restart web/STT do project sở hữu sau đối chiếu PID, start time và executable. Giữ nguyên Ollama và tunnel ngrok hiện có. `.env` hash không đổi, password vẫn như yêu cầu; không đổi authentication.
+- Local và URL HTTPS ngrok hiện có đều trả HTML/JS mới HTTP200 với auth; không có auth trả401. Health báo web/Ollama/model/STT sẵn sàng. Không tạo tunnel mới, không commit/push trong phiên này.
+
+Cách thử: tải lại trang → chọn English/German → nhấn mic và nói → nhấn mic lần nữa → Play trong bubble của bạn. Transcript/câu AI tự xuất hiện sau đó; các bản thu cũ tiếp tục nghe được qua nhiều lượt.

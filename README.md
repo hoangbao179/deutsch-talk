@@ -41,19 +41,25 @@ Nếu nghe im lặng: xem mic thực dùng, track enabled/muted/readyState, PCM 
 
 ## Nói chuyện với AI
 
-Mở [Deutsch Talk local](http://localhost:31789), hoặc dùng link ngrok đang chạy. Chọn **Đức / Anh**, nhấn **microphone lớn** rồi nói. Đây là chế độ Auto mặc định: nghe ngay, đợi khoảng 1,8 giây im lặng, tự gửi một lượt đến Whisper rồi Qwen; AI hiện text và phát giọng, sau đó nghe tiếp. Không có nút gửi riêng cho mỗi lượt. Nhấn **Dừng** hoặc nút mic khi đang hoạt động để tắt hội thoại. Nút **Nhập text** dừng mic và mở ô nhập dự phòng dùng ngay khi cần.
+Mở [Deutsch Talk local](http://localhost:31789), hoặc dùng link ngrok đang chạy. Chọn **Đức / Anh** rồi thử:
+
+1. Nhấn **microphone lớn** lần đầu và nói.
+2. Nhấn **microphone lớn** lần nữa để kết thúc. Audio player xuất hiện ngay trong bubble của bạn; nhấn Play để nghe bản thu.
+3. Whisper tự nhận diện và đặt transcript dưới player; Qwen trả lời rồi SpeechSynthesis phát giọng AI. Hệ thống chờ bạn nhấn mic cho lượt kế tiếp.
+
+Auto Conversation, VAD và phát hiện khoảng lặng đã tắt trong luồng chính. Giới hạn an toàn mỗi bản thu là 25 giây. Không cần bấm gửi Whisper hoặc transcript. Nút **Dừng** hủy xử lý nhưng giữ audio; **Nhập text** mở ô nhập dự phòng.
 
 Màn hình chính chỉ có chat, ngôn ngữ, trạng thái, waveform và các nút chính. Sửa ngữ pháp ngắn được đặt dưới câu AI khi model thực sự đề xuất thay đổi; câu không đổi không có một bubble nhận xét riêng. Transcript gốc vẫn được giữ trong chat; nếu chỉnh sửa/gửi lại bằng text thì đó là một bubble mới.
 
-**Settings** chứa mic, cấp quyền, test 5 giây, trình độ, voice và hội thoại mới. Trong mục thu gọn **Thu âm thủ công / Debug** có Manual, preview, gửi Whisper thủ công, echo/noise/gain, ngưỡng VAD, silence timeout, hiệu chuẩn và metrics. Chọn Manual để thu/dừng và xem preview; luồng Auto vẫn tự gửi mặc dù tùy chọn autosend của Manual bị tắt.
+**Settings** chứa mic, cấp quyền, test 5 giây, trình độ, voice và hội thoại mới. Thông số kỹ thuật và tùy chọn xử lý âm thanh nằm trong mục thu gọn. Mỗi lượt có player riêng và nút **Nhận diện lại** dùng đúng Blob gốc. Lỗi Whisper, timeout hoặc Qwen không xóa audio; lỗi hiện dưới bản thu tương ứng.
 
-Auto giữ 400ms pre-roll, yêu cầu ít nhất 400ms vượt ngưỡng, đợi im lặng 1.800ms (chỉnh 1.000–4.000), giới hạn nói 25s. Mic tắt trước STT/LLM/TTS, sau TTS đợi 350ms mới nghe tiếp. State/epoch chặn callback cũ sau khi dừng. RMS VAD là phép đo mức tín hiệu, không bảo đảm phân biệt được mọi tiếng ồn với lời nói. Tab bị ẩn tắt mic. Voice thiếu/autoplay lỗi có hướng xử lý trong trạng thái, không âm thầm dùng ngôn ngữ khác.
+MediaRecorder dùng trực tiếp stream của microphone đã chọn. Sau stop, chờ final dataavailable và onstop, tạo Blob/player rồi mới giải phóng tracks và gửi Whisper. Meter/waveform không quyết định khi nào dừng; meter lỗi không chặn recorder. Tab bị ẩn dừng và giữ bản thu. Voice thiếu/autoplay lỗi được báo ở câu AI; có nút nghe lại.
 
 ### Debug khi capture đã có giọng
 
-Chỉ sau khi nghe được bản thu thật mới kiểm tra Whisper. Trong Settings/Debug có metadata của request STT và `SILENT_AUDIO`, `NO_SPEECH_AFTER_VAD`, `EMPTY_TRANSCRIPT`. Khi đã nghe và xác nhận audio có lời nói, có thể thử lại đúng bản thu với `debug=1&vad=off`; VAD mặc định không đổi. Ngôn ngữ en/de đi xuyên suốt frontend → STT → Qwen → TTS; Whisper transcribe không dịch.
+Trong Settings/Debug có device ID, track enabled/muted/readyState, dung lượng/thời lượng bản thu, RMS/peak và metadata PCM từ Whisper. Bản thu PCM im lặng hoàn toàn bị báo `SILENT_AUDIO`; Blob có bytes hoặc PCM khác 0 chưa chứng minh có giọng người dùng. VAD mặc định tắt tại Node và Whisper. Ngôn ngữ English truyền `language=en`, German truyền `language=de`; Whisper transcribe không dịch.
 
-Live transcription chưa triển khai. Không gọi Web Speech cloud, không gửi từng MediaRecorder chunk cho Whisper. Audio preview dùng blob URL được revoke khi thay bản thu/rời trang; audio không lưu xuống ổ đĩa. Giọng OS/browser có thể là voice online; STT và LLM vẫn local.
+Không gửi từng MediaRecorder chunk cho Whisper. Mỗi bản thu/Blob URL được giữ riêng trong bộ nhớ tab kể cả khi ghi lượt mới hoặc đổi ngôn ngữ. Chỉ giải phóng URL khi xóa hội thoại hoặc rời trang; không lưu audio xuống ổ đĩa/database. Giọng OS/browser có thể là voice online; STT và LLM vẫn local.
 
 ## Cấu hình
 
@@ -66,7 +72,7 @@ Live transcription chưa triển khai. Không gọi Web Speech cloud, không g�
 | OLLAMA_MODEL | qwen3:4b |
 | OLLAMA_URL | http://127.0.0.1:11434, bắt buộc loopback HTTP |
 | STT_URL | http://127.0.0.1:8001, bắt buộc loopback HTTP |
-| WHISPER_MODEL | small hoặc base; CPU/int8, 4 thread, beam 1, VAD, language de/en theo lựa chọn hội thoại |
+| WHISPER_MODEL | small hoặc base; CPU/int8, 4 thread, beam 1, VAD tắt mặc định, language de/en theo lựa chọn hội thoại |
 | AI_TIMEOUT_MS | 60000, gồm thời gian chờ queue + nhận body + upstream |
 | AI_MAX_CONTEXT | 2048, cấu hình Ollama num_ctx, lịch sử tối đa 6 lượt và giới hạn ký tự |
 | AI_MAX_OUTPUT_TOKENS | 256 |
@@ -86,7 +92,7 @@ npm test
 .\scripts\benchmark.ps1
 ```
 
-- `npm test`: mock backend/Ollama/STT và browser audio APIs; kiểm tra validation, timeout, queue, auth, ngôn ngữ, Auto, preview, test mic độc lập và cleanup. Không chứng nhận microphone vật lý.
+- `npm test`: mock backend/Ollama/STT và browser audio APIs; kiểm tra validation, timeout, queue, auth, ngôn ngữ, thu hai lần nhấn, player trước upload, giữ nhiều bản thu qua lỗi/dừng, TTS, test mic độc lập và cleanup. Không chứng nhận microphone vật lý.
 - Python unit test: decoder audio thật, stats RMS/peak/duration, WAV hợp lệ, audio lỗi và vượt 30 giây; nạp model đã cache. `test/audio_pipeline.py` cần web/STT/Ollama đang chạy và hai fixture theo scripts/FIXTURE.md; kiểm tra Đức/Anh, WebM/Opus, MP4/AAC, silence/noise, debug VAD và STT → LLM. Codec test được chuyển mã trong RAM; không thu mic. Kết quả chỉ của mẫu public/synthetic nằm trong .runtime/audio-pipeline-results.json.
 - Benchmark: API Ollama thật, lần lượt 1/2/5/10 request, lưu `benchmark-results.json` (ignored). p50/p95 dùng nearest rank trên từng batch nhỏ, gồm cả thời gian queue; đây là benchmark ứng dụng với AI chạy tuần tự, chưa đo giới hạn GPU. Rate limit dùng chung; đợi cửa sổ 60 giây nếu vừa gửi nhiều request.
 - Integration Đức/Anh: sau khi có hai fixture trong `.runtime/` theo [scripts/FIXTURE.md](scripts/FIXTURE.md), chạy `node --env-file=.env scripts/integration.mjs`. Kiểm tra A1/A2/B1, JSON, một số correction, prompt injection mẫu, audio Đức thật và STT → LLM. Kết quả lưu `integration-results.json` (ignored).

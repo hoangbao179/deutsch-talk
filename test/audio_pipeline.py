@@ -69,6 +69,7 @@ def main():
         result = run(name, raw, language, mime)
         assert result['status'] == 200, name
         assert result['data']['diagnostics']['language'] == language
+        assert result['data']['diagnostics']['vad'] is False
         assert result['data']['diagnostics']['peak'] > 0
         if language == 'en':
             assert 'learning English' in result['data']['text'], name
@@ -82,7 +83,7 @@ def main():
     silent = run('digital silence', wav(np.zeros(16000)))
     assert silent['status'] == 422 and silent['data']['code'] == 'SILENT_AUDIO'
     assert silent['data']['diagnostics']['rms'] == 0
-    noise = run('quiet seeded background noise', wav(np.random.default_rng(42).normal(0, .001, 32000)))
+    noise = run('background noise with explicit diagnostic VAD on', wav(np.random.default_rng(42).normal(0, .001, 32000)), query='&vad=on')
     assert noise['status'] == 422
     long = run('31 second decoded duration rejected', wav(np.zeros(16000*31)))
     assert long['status'] == 400
@@ -90,13 +91,13 @@ def main():
         rate = file.getframerate()
         source = np.frombuffer(file.readframes(file.getnframes()), dtype='<i2').astype(np.float32)/32768
     quiet = wav(source * .005, rate)
-    filtered = run('known synthetic speech attenuated by 46dB, default VAD', quiet)
-    unfiltered = run('same known speech, explicit debug VAD off', quiet, query='&debug=1&vad=off')
+    filtered = run('known synthetic speech attenuated by 46dB, explicit diagnostic VAD on', quiet, query='&vad=on')
+    unfiltered = run('same known speech, explicit debug VAD off', quiet, query='&vad=off')
     assert filtered['status'] in (200, 422)
     assert unfiltered['status'] in (200, 422)
     invalid = post('/api/transcribe?language=en&vad=off',english,'audio/wav')
-    assert invalid['status'] == 400
-    results.append({'case':'VAD override without debug rejected','status':invalid['status']})
+    assert invalid['status'] == 200 and invalid['data']['diagnostics']['vad'] is False
+    results.append({'case':'manual VAD off accepted without debug gate','status':invalid['status']})
     (ROOT / '.runtime/audio-pipeline-results.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
     print('Audio pipeline integration assertions PASS', flush=True)
 

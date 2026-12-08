@@ -98,9 +98,9 @@ class Handler(BaseHTTPRequestHandler):
         language = params.get("language", ["de"])[0]
         if language not in ("de", "en"):
             return self.send_json(400, {"error": "Invalid language"})
-        vad = params.get("vad", ["on"])[0]
-        if vad not in ("on", "off") or (vad == "off" and params.get("debug") != ["1"]):
-            return self.send_json(400, {"error": "VAD override requires explicit debug mode"})
+        vad = params.get("vad", ["off"])[0]
+        if vad not in ("on", "off"):
+            return self.send_json(400, {"error": "Invalid VAD value"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
