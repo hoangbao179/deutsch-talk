@@ -4,6 +4,14 @@ Prototype luyện hội thoại tiếng Đức hoặc tiếng Anh theo lượt: 
 
 ## Chạy trên Windows
 
+Trong VS Code, mở thư mục dự án rồi mở Terminal. Lần đầu chạy `npm run setup` để cài dependencies và tải model. Những lần sau chỉ cần:
+
+```powershell
+npm run dev
+```
+
+Lệnh này tự khởi động Ollama nếu chưa chạy, Whisper và web, rồi mở trình duyệt tại http://localhost:31789. Không cần mở Ollama thủ công. Các dịch vụ chạy nền; dùng `npm run stop` để dừng, `npm run health` để kiểm tra. `npm start` chỉ chạy web Node.js, dành cho trường hợp đã tự khởi động các dịch vụ AI.
+
 Cần Node.js 22+, Git và PowerShell. `setup.ps1` có thể cài Python 3.11/Ollama bằng WinGet nếu thiếu; không thay đổi driver, firewall hay BIOS. Nguồn chính thức: [Python](https://www.python.org/downloads/release/python-3119/), [Ollama](https://ollama.com/download/windows), [ngrok](https://ngrok.com/download/windows).
 
 ```powershell

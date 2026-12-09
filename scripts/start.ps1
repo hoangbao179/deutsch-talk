@@ -4,7 +4,11 @@ $config = Read-Config
 $port = if ($config.PORT) { [int]$config.PORT } else { 31789 }
 $headers = Auth-Headers $config
 $existing = Probe "http://127.0.0.1:$port/api/health" $headers
-if ($existing -and $existing.ok) { Write-Host "Đã sẵn sàng: http://localhost:$port"; return }
+if ($existing -and $existing.ok) {
+    Write-Host "Đã sẵn sàng: http://localhost:$port"
+    if ($OpenBrowser) { Start-Process "http://localhost:$port" }
+    return
+}
 Assert-Free $port
 $ollama = Find-Tool ollama "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
 if (!(Probe "$($config.OLLAMA_URL)/api/tags")) {
