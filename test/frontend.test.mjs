@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const sources=await Promise.all(['audio-core.js','app.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
+const sources=await Promise.all(['catalog.js','audio-core.js','app.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
 const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve();};
-async function browser(){
+async function browser(localStorage){
  const elements=new Map(),tracks=[],constraints=[],calls=[],recorders=[],contexts=[],worklets=[],utterances=[],revoked=[],createdWhileLive=[];
  let now=0,serial=0,amplitude=0;const timers=new Map(),frames=new Map();
  function element(id=''){
@@ -33,7 +33,7 @@ async function browser(){
  }
  const synth={voices:[],getVoices(){return this.voices;},addEventListener(){},cancel(){},speak(u){utterances.push(u);}};
  const harness={response:null,delayMic:null};
- const context=vm.createContext({document:{getElementById:get,createElement:()=>element(),addEventListener(){},hidden:false},Option:class{constructor(text,value){this.text=text;this.value=value;}},window:{MediaRecorder:Recorder,AudioContext:Context,AudioWorkletNode:Worklet,speechSynthesis:synth,addEventListener(){}},navigator:{mediaDevices:{async getUserMedia(c){constraints.push(c);if(harness.delayMic)await harness.delayMic;const track={label:'USB microphone',enabled:true,muted:false,readyState:'live',stops:0,getSettings:()=>({deviceId:'selected-mic',sampleRate:48000,channelCount:1}),stop(){this.stops++;this.readyState='ended';}};tracks.push(track);return {getTracks:()=>[track],getAudioTracks:()=>[track]};},async enumerateDevices(){return [{kind:'audioinput',deviceId:'selected-mic',label:'USB mic'}];},addEventListener(){}}},MediaRecorder:Recorder,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},Blob,AbortSignal,AbortController,DOMException,URLSearchParams,URL:{createObjectURL:()=> {createdWhileLive.push(tracks.at(-1)?.stops===0);return 'blob:test-'+(++serial);},revokeObjectURL:url=>revoked.push(url)},performance:{now:()=>now},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>0,requestAnimationFrame:fn=>{const id=++serial;frames.set(id,fn);return id;},cancelAnimationFrame:id=>frames.delete(id),fetch:async(path,opts)=>{calls.push({path,opts});if(harness.response)return harness.response(path,opts);return Response.json(path==='/api/health'?{ok:true}:path.startsWith('/api/transcribe')?{text:'Ich lernen Deutsch.',ms:20,diagnostics:{rms:.02}}:{corrected:'Ich lerne Deutsch.',feedback:'Sửa động từ.',reply:'Warum lernst du Deutsch?',ms:30,queueMs:0,tokens:15,tps:100});}});
+ const context=vm.createContext({localStorage,document:{getElementById:get,createElement:()=>element(),createElementNS:()=>element(),addEventListener(){},hidden:false},Option:class{constructor(text,value){this.text=text;this.value=value;}},window:{MediaRecorder:Recorder,AudioContext:Context,AudioWorkletNode:Worklet,speechSynthesis:synth,addEventListener(){}},navigator:{mediaDevices:{async getUserMedia(c){constraints.push(c);if(harness.delayMic)await harness.delayMic;const track={label:'USB microphone',enabled:true,muted:false,readyState:'live',stops:0,getSettings:()=>({deviceId:'selected-mic',sampleRate:48000,channelCount:1}),stop(){this.stops++;this.readyState='ended';}};tracks.push(track);return {getTracks:()=>[track],getAudioTracks:()=>[track]};},async enumerateDevices(){return [{kind:'audioinput',deviceId:'selected-mic',label:'USB mic'}];},addEventListener(){}}},MediaRecorder:Recorder,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},Blob,AbortSignal,AbortController,DOMException,URLSearchParams,URL:{createObjectURL:()=> {createdWhileLive.push(tracks.at(-1)?.stops===0);return 'blob:test-'+(++serial);},revokeObjectURL:url=>revoked.push(url)},performance:{now:()=>now},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>0,requestAnimationFrame:fn=>{const id=++serial;frames.set(id,fn);return id;},cancelAnimationFrame:id=>frames.delete(id),fetch:async(path,opts)=>{calls.push({path,opts});if(harness.response)return harness.response(path,opts);return Response.json(path==='/api/health'?{ok:true}:path.startsWith('/api/transcribe')?{text:'Ich lernen Deutsch.',ms:20,diagnostics:{rms:.02}}:{corrected:'Ich lerne Deutsch.',feedback:'Sửa động từ.',reply:'Warum lernst du Deutsch?',ms:30,queueMs:0,tokens:15,tps:100});}});
  for(const source of sources)vm.runInContext(source,context);await settle();
  async function advance(ms){const end=now+ms;while(true){const item=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;now=item[1].at;timers.delete(item[0]);item[1].fn();await settle();}now=end;await settle();}
  async function pcm(level,ms){for(let passed=0;passed<ms;passed+=64){now+=64;worklets.at(-1)?.port.onmessage?.({data:new Float32Array(1024).fill(level)});await settle();}}
@@ -111,4 +111,80 @@ test('a suspended waveform meter cannot prevent raw recording and the 25s safety
 test('cancelling microphone permission and clearing a conversation suppress late callbacks',async()=>{
  const b=await browser();let release;b.harness.delayMic=new Promise(r=>release=r);const opening=b.get('talk').onclick();await settle();await b.get('cancel').onclick();release();await opening;assert.equal(b.tracks[0].stops,1);assert.equal(vm.runInContext('turns.length',b.context),0);
  b.harness.delayMic=null;await b.get('talk').onclick();await b.get('cancel').onclick();await b.get('reset').onclick();assert.equal(vm.runInContext('turns.length',b.context),0);
+});
+
+const selectScenario=(b,id)=>b.get('scenarios').children.find(x=>x.className==='choice '+id).onclick();
+const send=async(b,text)=>{b.get('transcript').value=text;await b.get('send').onclick();};
+const latestChat=b=>JSON.parse(b.calls.filter(c=>c.path==='/api/chat').at(-1).opts.body);
+
+test('scenario, level and language changes isolate retries while retaining audio',async()=>{
+ const b=await browser(); b.get('autoplay').checked=false;
+ selectScenario(b,'restaurant');
+ await send(b,'Kaffee');
+ await b.get('talk').onclick(); await b.get('talk').onclick(); await settle();
+ const original=latestChat(b);
+ assert.equal(original.history[0].user,'Kaffee');
+ const first=vm.runInContext('turns[0]',b.context);
+ selectScenario(b,'shopping'); await send(b,'Hemd');
+ assert.deepEqual(latestChat(b).history,[]);
+ b.get('level').value='B2'; b.get('level').onchange();
+ await send(b,'Preis'); assert.deepEqual(latestChat(b).history,[]);
+ b.get('language').value='en'; b.get('language').onchange();
+ await send(b,'Hat'); assert.deepEqual(latestChat(b).history,[]);
+ await first.retry.onclick();
+ assert.deepEqual(latestChat(b),original);
+ assert.equal(b.calls.at(-2).path,'/api/transcribe?language=de');
+ await send(b,'Price');
+ assert.deepEqual(latestChat(b).history.map(x=>x.user),['Hat']);
+ assert.equal(first.audio.src,first.url); assert.equal(b.revoked.length,0);
+});
+
+test('cancel and reset ignore a late response even if transport ignores abort',async()=>{
+ const b=await browser(); b.get('autoplay').checked=false;
+ let release;
+ b.harness.response=()=>new Promise(r=>release=r);
+ const pending=send(b,'Late');
+ assert.equal(b.get('scenarios').children[0].disabled,true);
+ await b.get('cancel').onclick(); await b.get('reset').onclick();
+ b.harness.response=null; selectScenario(b,'travel'); await send(b,'Neu');
+ release(Response.json({reply:'stale'})); await pending;
+ await send(b,'Weiter');
+ assert.deepEqual(latestChat(b).history.map(x=>x.user),['Neu']);
+ assert.equal(vm.runInContext('replies.length',b.context),2);
+});
+
+test('preferences validate storage, restore local voices by language and exclude conversations',async()=>{
+ for(const raw of ['{','null','{"language":"constructor","level":"C2","scenario":"bad","rate":4,"autoplay":0}']){
+   const b=await browser({getItem:()=>raw,setItem(){throw Error();}});
+   assert.equal(b.get('language').value,'de');assert.equal(b.get('level').value,'A1');
+   assert.equal(b.get('autoplay').checked,true);assert.equal(b.get('rate').value,.85);
+   b.get('soundToggle').onclick();
+ }
+ let saved;
+ const storage={getItem:()=>saved,setItem:(_,value)=>saved=value};
+ const b=await browser(storage);voices(b);
+ b.synth.voices.push({lang:'en-GB',name:'UK',voiceURI:'uk',localService:true});
+ for(const [lang,voice] of [['de','de'],['en','uk']]){
+   b.get('language').value=lang;b.get('language').onchange();
+   b.get('voice').value=voice;b.get('voice').onchange();
+ }
+ b.get('rate').value='1.25'; b.get('rate').oninput(); b.get('soundToggle').onclick();
+ await send(b,'private text'); selectScenario(b,'shopping');
+ assert.doesNotMatch(saved,/private text|history|transcript|blob/i);
+ assert.deepEqual(JSON.parse(saved).voices,{de:'de',en:'uk'});
+ const next=await browser(storage);voices(next);await next.advance(100);
+ assert.equal(next.get('voice').value,'en');assert.equal(next.get('rate').value,1.25);
+ next.synth.voices=b.synth.voices;await next.get('reloadVoices').onclick();
+ assert.equal(next.get('voice').value,'uk');
+ assert.equal(next.get('autoplay').checked,false);
+});
+
+test('end-to-speech timing waits for onstart and ignores replay',async()=>{
+ const b=await browser();voices(b);await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ assert.doesNotMatch(b.get('metrics').textContent,/→ TTS/);
+ await b.advance(237);b.utterances[0].onstart();b.utterances[0].onend();await settle();
+ assert.match(b.get('metrics').textContent,/→ TTS 237 ms/);
+ const replay=vm.runInContext('replies[0]',b.context).replay.onclick();
+ await b.advance(100);b.utterances[1].onstart();b.utterances[1].onend();await replay;
+ assert.match(b.get('metrics').textContent,/→ TTS 237 ms/);
 });

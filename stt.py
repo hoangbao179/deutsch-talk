@@ -1,4 +1,4 @@
-"""Local-only German STT. The model is downloaded on first startup."""
+"""Local-only multilingual STT. The model is downloaded on first startup."""
 import io
 import json
 import os
@@ -123,9 +123,11 @@ class Handler(BaseHTTPRequestHandler):
             if not np.any(audio):
                 return self.send_json(200, {"text": "", "code": "SILENT_AUDIO", "diagnostics": diagnostics,
                                             "ms": round((time.perf_counter()-start)*1000)})
+            inference_start = time.perf_counter()
             segments, info = model.transcribe(audio, language=language, task="transcribe", beam_size=1,
                                               vad_filter=vad == "on", condition_on_previous_text=False)
             text = " ".join(s.text.strip() for s in segments).strip()
+            diagnostics["inferenceMs"] = round((time.perf_counter()-inference_start)*1000)
             diagnostics["durationAfterVadMs"] = round(info.duration_after_vad * 1000)
             code = "OK" if text else "NO_SPEECH_AFTER_VAD" if info.duration_after_vad == 0 else "EMPTY_TRANSCRIPT"
             self.send_json(200, {"text": text, "code": code, "diagnostics": diagnostics,

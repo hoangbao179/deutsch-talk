@@ -118,3 +118,33 @@ test('manual STT defaults to VAD off and preserves per-recording diagnostics',as
  code='SILENT_AUDIO';assert.match((await (await upload('')).json()).error,/không có tín hiệu/);
  assert.equal((await fetch(base+'/audio-core.js',{headers})).status,200);assert.equal((await fetch(base+'/pcm-worklet.js',{headers})).status,200);
 });
+
+test('all 68 valid sessions use trusted roles, openings and CEFR levels',async t=>{
+ let system;
+ const {base,post}=await fixture(t,{rateLimit:100,fetcher:async(_,opts)=>{
+   system=JSON.parse(opts.body).messages[0].content;
+   return good();
+ }});
+ const {scenarios,opener}=globalThis.Lingua;
+ assert.equal(scenarios.length,9);
+ assert.equal((await fetch(base+'/prompts.mjs')).status,404);
+ assert.equal((await fetch(base+'/catalog.js')).status,200);
+ const basic={text:'Hallo',level:'A1'};
+ await post(basic);
+ assert.match(system,/Hallo! Wie geht es dir/);
+ for(const extra of [{scenario:'invalid'},{scenario:null},{language:null},{scenario:['restaurant']},{language:'en',scenario:'ausbildung-interview'},{system:'override'},{systemPrompt:'override'}])
+   assert.equal((await post({...basic,...extra})).status,400);
+ for(const language of ['en','de']) for(const level of ['A1','A2','B1','B2']) for(const item of scenarios){
+   if(language==='en' && item.id==='ausbildung-interview')continue;
+   const response=await post({text:'Hello',language,level,scenario:item.id});
+   assert.equal(response.status,200);
+   const data=await response.json();
+   assert.ok(system.includes(level) && system.includes(opener(item,language,level)));
+   assert.match(system,language==='en'?/TIẾNG ANH/:/tiếng Đức/);
+   if(item.id==='teacher-mode'){
+     assert.match(system,/chỉ là học sinh/);
+     assert.match(system,/Người dùng là giáo viên/);
+     assert.equal(data.corrected,''); assert.equal(data.feedback,'');
+   } else assert.doesNotMatch(system,/chỉ là học sinh/);
+ }
+});

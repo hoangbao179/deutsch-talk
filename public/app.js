@@ -1,5 +1,5 @@
 'use strict';
-const ids = ['language','level','mic','permission','voice','voiceStatus','reloadVoices','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
+const ids = ['soundToggle','shell','openingLine','menu','collapse','shade','feed','welcome','badge','heading','scenarios','rate','rateLabel','defaultRate','model','stop','language','level','mic','permission','voice','voiceStatus','reloadVoices','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
 const el = Object.fromEntries(ids.map(id => [id,document.getElementById(id)]));
 const measure = globalThis.TalkAudio.signalMetrics;
 const synth = window.speechSynthesis;
@@ -7,20 +7,152 @@ const turns = [], replies = [];
 let capture = null, opening = false, finalizing = false, ticket = 0, conversation = 0, operation = 0;
 let pending = null, speech = null, state = 'IDLE', voices = [], diagnostics = {};
 let speechEpoch = 0;
-let history = {de:[],en:[]};
+const {languages,levels,scenarios,opener} = globalThis.Lingua;
+const key = 'lingua.preferences';
+function preferences() {
+  let p;
+  try { p = JSON.parse(localStorage.getItem(key)); } catch {}
+  const language = typeof p?.language === 'string' && Object.hasOwn(languages,p.language) ? p.language : 'de';
+  return {
+    language, level: levels.includes(p?.level) ? p.level : levels[0],
+    scenario: scenarios.find(s => s.id === p?.scenario && s[language])?.id ?? scenarios[0].id,
+    rate: typeof p?.rate === 'number' && p.rate >= .5 && p.rate <= 1.5 ? p.rate : null,
+    autoplay: typeof p?.autoplay === 'boolean' ? p.autoplay : true,
+    collapsed: p?.collapsed === true,
+    voices: Object.fromEntries(Object.keys(languages).map(lang => [lang,typeof p?.voices?.[lang] === 'string' ? p.voices[lang] : '']))
+  };
+}
+const prefs = preferences();
+function save() { try { localStorage.setItem(key,JSON.stringify(prefs)); } catch {} }
+const speed = level => prefs.rate ?? (level === 'A1' ? .85 : .95);
+function showRate() {
+  el.rate.value = speed(prefs.level);
+  el.rateLabel.textContent = el.rate.value+'×';
+}
+let history = [], greeting;
+function snapshot() {
+  return {language:prefs.language,level:prefs.level,scenario:prefs.scenario,history};
+}
+function scrollEnd() { el.feed.scrollTop = el.feed.scrollHeight; }
+function begin() {
+  history = [];
+  const {language,level,scenario} = prefs;
+  const item = scenarios.find(s => s.id === scenario);
+  el.heading.textContent = item.name;
+  el.badge.textContent = languages[language]+' · '+level;
+  el.transcript.placeholder = language === 'en' ? 'I am learning English…' : 'Ich lerne Deutsch…';
+  el.scenarios.replaceChildren();
+  for (const s of scenarios.filter(s => s[language])) {
+    const button = document.createElement('button');
+    button.className = 'choice '+s.id;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const use = document.createElementNS(svg.namespaceURI,'use');
+    use.setAttribute('href','#icon'+scenarios.indexOf(s));
+    svg.append(use);
+    button.append(svg,s.name);
+    button.title = s.description;
+    button.setAttribute('aria-pressed',String(s === item));
+    button.onclick = () => {
+      if (button.disabled) return;
+      if (s !== item) { prefs.scenario = s.id; begin(); save(); }
+      drawer(false);
+    };
+    el.scenarios.append(button);
+  }
+  const intro = document.createElement('div');
+  intro.className = 'intro';
+  const roles = document.createElement('p');
+  roles.textContent = item.user === item.ai ? item.description : item.description+' Bạn là '+item.user.toLowerCase()+' · AI là '+item.ai.toLowerCase();
+  const title = document.createElement('h2');
+  title.textContent = opener(item,language,level);
+  const replay = document.createElement('button'), ttsError = document.createElement('p');
+  replay.textContent = 'Nghe câu mở đầu';
+  ttsError.className = 'turn-error';
+  ttsError.hidden = true;
+  const line = {text:title.textContent,language,level,replay,ttsError,conversation};
+  replay.onclick = () => playAI(line,operation);
+  intro.append(title,roles,replay,ttsError);
+  if (!el.chat.children.length) { el.openingLine.replaceChildren(intro); greeting = line; }
+  else {
+    intro.className += ' compact';
+    roles.textContent = item.name+' · '+el.badge.textContent+' · '+roles.textContent;
+    el.chat.append(intro);
+    replies.push(line);
+  }
+  status(''); showRate(); controls(); scrollEnd();
+}
+function drawer(open) {
+  el.shell.setAttribute('data-open',String(open));
+  el.menu.setAttribute('aria-expanded',String(open));
+}
+function sidebar() {
+  el.shell.setAttribute('data-collapsed',String(prefs.collapsed));
+}
+function init() {
+  for (const [lang,name] of Object.entries(languages)) el.language.add(new Option(name,lang));
+  for (const level of levels) el.level.add(new Option(level,level));
+  el.language.value = prefs.language;
+  el.level.value = prefs.level;
+  el.autoplay.checked = prefs.autoplay;
+  el.language.onchange = el.level.onchange = () => {
+    prefs.language = el.language.value;
+    prefs.level = el.level.value;
+    if (!scenarios.find(s => s.id === prefs.scenario)[prefs.language]) prefs.scenario = scenarios[0].id;
+    save(); begin(); refreshVoices();
+
+  };
+  el.menu.onclick = () => {
+    if (window.matchMedia('(max-width: 760px)').matches) drawer(true);
+    else { prefs.collapsed = false; sidebar(); save(); }
+  };
+  el.collapse.onclick = () => {
+    drawer(false);
+    if (!window.matchMedia('(max-width: 760px)').matches) { prefs.collapsed = true; sidebar(); save(); }
+  };
+  el.shade.onclick = () => drawer(false);
+  document.addEventListener('keydown',e => { if (e.key === 'Escape') { drawer(false); settings(false); } });
+  el.voice.onchange = () => { prefs.voices[prefs.language] = el.voice.value; save(); };
+  el.rate.oninput = () => { prefs.rate = Number(el.rate.value); save(); showRate(); };
+  el.defaultRate.onclick = () => { prefs.rate = null; save(); showRate(); };
+  function syncSound() {
+    el.soundToggle.setAttribute('aria-pressed',String(el.autoplay.checked));
+    el.soundToggle.title = el.autoplay.checked ? 'Tắt tự phát giọng AI' : 'Bật tự phát giọng AI';
+  }
+  el.autoplay.onchange = () => { prefs.autoplay = el.autoplay.checked; syncSound(); save(); };
+  el.soundToggle.onclick = () => { el.autoplay.checked = !el.autoplay.checked; el.autoplay.onchange(); };
+  syncSound();
+  el.stop.onclick = () => stopConversation();
+  sidebar(); begin();
+}
+let timing = {};
+function report() {
+  const lines = [];
+  for (const [label,data] of [['STT',timing.stt],['LLM',timing.llm]]) {
+    if (!data) continue;
+    for (const [name,value,unit] of [['client',data.wallMs,'ms'],['server',data.ms,'ms'],['queue',data.queueMs,'ms'],['inference',data.inferenceMs,'ms'],['output',data.tokens,'tokens'],['tốc độ',data.tps,'tokens/s']]) {
+      if (Number.isFinite(value)) lines.push(label+' '+name+' '+value+' '+unit);
+    }
+  }
+  if (Number.isFinite(timing.toSpeech)) lines.push('Dừng thu → TTS '+timing.toSpeech+' ms');
+  el.metrics.textContent = lines.join('\n') || 'Chưa có số liệu';
+}
 const working = () => !!pending || ['TRANSCRIBING','THINKING'].includes(state);
 function status(text) { el.status.textContent = text; }
-function setState(next, message) { state = next; if (message) status(message); controls(); }
+function setState(next, message) { state = next; if (message !== undefined) status(message); controls(); }
 function controls() {
   const locked = opening || !!capture || finalizing || working();
   for (const name of ['language','level','mic','permission','micProcessing','reset']) el[name].disabled = locked || state === 'SPEAKING';
+  for (const button of el.scenarios.children) button.disabled = locked || state === 'SPEAKING';
+  el.stop.hidden = !locked && state !== 'SPEAKING';
+  el.soundToggle.hidden = !el.stop.hidden;
+  el.waveform.hidden = !capture;
   el.micHint.textContent = capture ? 'Nhấn lại để dừng nói' : opening ? 'Đang mở mic · nhấn lại để hủy' : finalizing || working() ? 'Đang xử lý bản thu…' : 'Nhấn mic để bắt đầu nói';
   el.talk.disabled = finalizing || working();
   el.talk.className = 'talk-button'+(capture || opening ? ' active' : '');
   el.talk.setAttribute('aria-label',capture ? 'Kết thúc thu âm' : opening ? 'Hủy mở microphone' : 'Bắt đầu thu âm');
   el.send.disabled = locked; el.transcript.disabled = locked;
   for (const turn of turns) turn.retry.disabled = locked;
-  for (const reply of replies) reply.replay.disabled = opening || !!capture || finalizing;
+  for (const reply of [...replies,greeting]) reply.replay.disabled = locked;
   renderDebug();
 }
 function renderDebug() { if (el.debug.checked) el.debugData.textContent = JSON.stringify(diagnostics,null,2); }
@@ -40,7 +172,7 @@ function appendBubble(who, label, text = '') {
   const box = document.createElement('div'); box.className = 'bubble '+who;
   const title = document.createElement('strong'); title.textContent = label; box.append(title);
   if (text) { const paragraph = document.createElement('p'); paragraph.textContent = text; box.append(paragraph); }
-  el.chat.append(box); el.chat.scrollTop = el.chat.scrollHeight;
+  el.chat.append(box); el.welcome.className = 'compact'; scrollEnd();
   return box;
 }
 function createTurn(blob, session) {
@@ -51,7 +183,7 @@ function createTurn(blob, session) {
   const error = document.createElement('p'); error.className = 'turn-error'; error.hidden = true;
   const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'turn-retry'; retry.textContent = 'Nhận diện lại'; retry.disabled = true;
   box.append(audio,transcript,error,retry);
-  const turn = {blob,url,audio,transcript,error,retry,language:session.language,level:session.level,conversation,number:turns.length+1,text:'',metadata:{durationMs:Math.round(performance.now()-session.started),bytes:blob.size,mime:blob.type,track:session.trackAtStart,observedPeak:session.observedPeak}};
+  const turn = {blob,url,audio,transcript,error,retry,...session.practice,ended:session.ended,conversation,number:turns.length+1,text:'',metadata:{durationMs:Math.round(performance.now()-session.started),bytes:blob.size,mime:blob.type,track:session.trackAtStart,observedPeak:session.observedPeak}};
   turns.push(turn);
   retry.onclick = () => runTurn(turn,turn.retryAI);
   audio.onplay = () => {
@@ -62,7 +194,7 @@ function createTurn(blob, session) {
     else if (state === 'SPEAKING') setState('IDLE','Đang nghe lại bản thu của bạn.');
   };
   diagnostics.latestRecording = turn.metadata; renderDebug();
-  return turn;
+  scrollEnd(); return turn;
 }
 function cleanupCapture(session) {
   if (!session || session.closed) return;
@@ -98,7 +230,7 @@ function finishCapture(session = capture, process = true) {
   if (!session) return Promise.resolve(null);
   if (!process) session.process = false;
   if (!session.finishing) {
-    session.finishing = true; finalizing = true;
+    session.ended = performance.now(); session.finishing = true; finalizing = true;
     setState('FINALIZING','Đang hoàn tất bản thu…');
     if (session.recorder.state !== 'inactive') {
       try { session.recorder.stop(); }
@@ -127,7 +259,7 @@ function meter(session) {
   el.micStatus.textContent = (session.stream.getAudioTracks()[0].label || 'Microphone')+' · '+(values.dbfs == null ? '−∞' : values.dbfs.toFixed(1))+' dBFS';
   const canvas = el.waveform, ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0,0,canvas.width,canvas.height); ctx.beginPath(); ctx.strokeStyle = '#17644f'; ctx.lineWidth = 2;
+    ctx.clearRect(0,0,canvas.width,canvas.height); ctx.beginPath(); ctx.strokeStyle = '#6050db'; ctx.lineWidth = 2;
     samples.forEach((value,index) => { const x=index/(samples.length-1)*canvas.width,y=(1-Math.max(-1,Math.min(1,value*8)))*canvas.height/2; if (!index) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke();
   }
   renderDebug(); session.frame = requestAnimationFrame(() => meter(session));
@@ -150,6 +282,7 @@ async function attachMeter(session) {
 }
 async function startRecording() {
   if (opening || capture || finalizing || working()) return;
+  const practice = snapshot();
   const token = ++ticket; ++operation; stopSpeech(); pauseAudio(); opening = true;
   setState('OPENING','Đang mở microphone…');
   let session, openedStream;
@@ -164,7 +297,7 @@ async function startRecording() {
     if (!track) throw new Error('Không có audio track từ microphone.');
     const mime = ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported(type));
     const recorder = mime ? new MediaRecorder(stream,{mimeType:mime}) : new MediaRecorder(stream);
-    session = {stream,recorder,language:el.language.value,level:el.level.value,conversation,started:performance.now(),chunks:[],observedPeak:0,trackAtStart:trackInfo(track),process:true,closed:false};
+    session = {stream,recorder,practice,conversation,started:performance.now(),chunks:[],observedPeak:0,trackAtStart:trackInfo(track),process:true,closed:false};
     session.done = new Promise(resolve => { session.resolve = resolve; }); capture = session;
     diagnostics = {constraints:audio,track:session.trackAtStart,sameRecorderStream:recorder.stream === stream};
     if (!track.enabled || track.readyState !== 'live' || recorder.stream !== stream) throw new Error('Microphone/MediaStream không sẵn sàng. Kiểm tra thiết bị đã chọn.');
@@ -204,7 +337,7 @@ async function request(path, body, type, op, turn) {
 }
 async function runTurn(turn, aiOnly = false) {
   if (opening || capture || finalizing || working() || turn.conversation !== conversation) return;
-  const op = ++operation; stopSpeech(); turn.error.hidden = true;
+  const op = ++operation; stopSpeech(); timing = {}; report(); turn.error.hidden = true;
   try {
     if (!aiOnly || !turn.text) {
       turn.retryAI = false; turn.retry.textContent = 'Nhận diện lại';
@@ -215,17 +348,20 @@ async function runTurn(turn, aiOnly = false) {
       if (op !== operation) return;
       if (!data.text?.trim()) throw new Error('Whisper chưa nhận diện được chữ. Hãy nghe lại bản thu và thử lại.');
       turn.text = data.text; turn.transcript.textContent = data.text;
-      diagnostics.sttMs = data.wallMs; el.metrics.textContent = 'STT '+data.wallMs+'ms';
+      diagnostics.sttMs = data.wallMs; timing.stt = data; report();
     }
     turn.retryAI = true; turn.retry.textContent = 'Thử lại AI';
-    await sendToAI(turn.text,turn.language,turn.level,turn,op);
+    await sendToAI(turn.text,turn,op,turn);
     if (op === operation) { turn.retryAI = false; turn.retry.textContent = 'Nhận diện lại'; }
   } catch (error) {
     if (op === operation) { if (!turn.text) turn.transcript.textContent = 'Chưa có transcript.'; errorFor(turn,(turn.retryAI ? 'Lỗi AI trả lời: ' : 'Lỗi nhận diện: ')+error.message); setState('ERROR'); }
   } finally { if (op === operation) controls(); }
 }
 const voiceLanguage = voice => voice.lang.toLowerCase().replaceAll('_','-');
-function matchingVoices(language) { return synth?.getVoices().filter(voice => voiceLanguage(voice).split('-')[0] === language) || []; }
+function matchingVoices(language) {
+  const rank = voice => (voice.localService ? 0 : 2) + (['de-de','en-us','en-gb'].includes(voiceLanguage(voice)) ? 0 : 1);
+  return synth?.getVoices().filter(voice => voiceLanguage(voice).split('-')[0] === language).sort((a,b) => rank(a)-rank(b)) || [];
+}
 function voiceProblem(language) {
   const all = synth?.getVoices() || [], name = language === 'en' ? 'tiếng Anh' : 'tiếng Đức';
   if (!synth) return 'Trình duyệt không hỗ trợ giọng đọc SpeechSynthesis.';
@@ -233,7 +369,7 @@ function voiceProblem(language) {
   return 'Có '+all.length+' giọng nhưng chưa có '+name+'. Hãy kiểm tra giọng '+name+' trong hệ điều hành/trình duyệt rồi làm mới.';
 }
 function refreshVoices() {
-  const selected = el.voice.value;
+  const selected = prefs.voices[el.language.value];
   voices = matchingVoices(el.language.value);
   diagnostics.tts = {supported:!!synth,language:el.language.value,available:synth?.getVoices().map(voice => ({name:voice.name,lang:voice.lang,local:voice.localService})) || []}; renderDebug();
   el.voice.replaceChildren();
@@ -256,26 +392,34 @@ function loadVoices(language = el.language.value, current = () => true) {
     setTimeout(poll,100);
   });
 }
-async function sendToAI(text, language, level, turn, op) {
+async function sendToAI(text, practice, op, turn = null) {
+  const {language,level,scenario} = practice;
   setState('THINKING','AI đang suy nghĩ…');
-  const data = await request('/api/chat',JSON.stringify({language,level,text,history:history[language]}),'application/json',op,turn);
+  const data = await request('/api/chat',JSON.stringify({language,level,scenario,text,history:practice.history}),'application/json',op,turn);
   if (op !== operation) return;
-  const box = appendBubble('ai','AI',data.reply);
-  if (data.corrected?.trim() && data.corrected.trim() !== text.trim()) {
-    const correction = document.createElement('div'); correction.className = 'correction'; correction.textContent = 'Gợi ý: '+data.corrected+' — '+data.feedback; box.append(correction);
+  const current = history === practice.history;
+  const label = current ? 'Lingua Talk' : 'Thử lại · '+scenarios.find(s => s.id === scenario).name+' · '+languages[language]+' '+level;
+  const box = appendBubble('ai',label,data.reply);
+  if (scenario !== 'teacher-mode' && data.corrected?.trim() && data.corrected.trim() !== text.trim()) {
+    const correction = document.createElement('details'), summary = document.createElement('summary');
+    correction.open = true; summary.textContent = 'Gợi ý ngữ pháp';
+    const fixed = document.createElement('p'), note = document.createElement('p');
+    fixed.textContent = data.corrected; note.textContent = data.feedback;
+    correction.append(summary,fixed,note); box.append(correction);
   }
   const replay = document.createElement('button'); replay.type = 'button'; replay.textContent = 'Nghe lại AI';
   const ttsError = document.createElement('p'); ttsError.className = 'turn-error'; ttsError.hidden = true;
   box.append(replay,ttsError);
   const reply = {text:data.reply,language,level,replay,ttsError,conversation}; replies.push(reply);
   replay.onclick = () => playAI(reply,operation);
-  history[language].push({user:text,ai:data.reply}); history[language] = history[language].slice(-6);
-  diagnostics.llmMs = data.wallMs; el.metrics.textContent += ' · LLM '+data.wallMs+'ms';
-  setState('IDLE','Nhấn mic để thu lượt tiếp theo.');
-  if (el.autoplay.checked) await playAI(reply,op);
+  // Array identity separates retries, even after returning to the same configuration.
+  if (current) history = [...history,{user:text,ai:data.reply}].slice(-6);
+  diagnostics.llmMs = data.wallMs; timing.llm = data; report(); scrollEnd();
+  setState('IDLE','');
+  if (el.autoplay.checked) await playAI(reply,op,turn?.ended);
 }
-async function playAI(reply, op) {
-  if (opening || capture || finalizing || reply.conversation !== conversation) return false;
+async function playAI(reply, op, ended) {
+  if (opening || capture || finalizing || working() || reply.conversation !== conversation) return false;
   stopSpeech(); pauseAudio();
   const epoch = speechEpoch, current = () => epoch === speechEpoch && op === operation && reply.conversation === conversation;
   if (!matchingVoices(reply.language).length) {
@@ -284,8 +428,8 @@ async function playAI(reply, op) {
     if (!current()) return false;
   }
   const available = matchingVoices(reply.language);
-  const voice = available.find(voice => voice.voiceURI === el.voice.value) || available.find(voice => voice.localService) || available[0];
-  if (!voice) { reply.ttsError.hidden = false; reply.ttsError.textContent = voiceProblem(reply.language); setState('IDLE','Chưa có voice phù hợp. Xem Settings → Giọng đọc.'); return false; }
+  const voice = available.find(voice => voice.voiceURI === prefs.voices[reply.language]) || available.find(voice => voice.localService) || available[0];
+  if (!voice) { reply.ttsError.hidden = false; reply.ttsError.textContent = voiceProblem(reply.language); setState('IDLE','Chưa có voice phù hợp. Xem Cài đặt → Giọng đọc.'); return false; }
   reply.ttsError.hidden = true; setState('SPEAKING','AI đang nói…');
   return new Promise(resolve => {
     const utterance = new SpeechSynthesisUtterance(reply.text), current = {resolve,utterance}, started = performance.now(); speech = current;
@@ -293,18 +437,18 @@ async function playAI(reply, op) {
       if (speech !== current) return;
       speech = null; clearTimeout(current.timer); clearTimeout(current.endTimer);
       if (!ok) { synth.cancel(); reply.ttsError.textContent = message; reply.ttsError.hidden = false; }
-      if (op === operation) setState('IDLE','Nhấn mic để thu lượt tiếp theo.');
+      if (op === operation) setState('IDLE','');
       resolve(ok);
     };
-    utterance.voice = voice; utterance.lang = voice.lang; utterance.rate = reply.level === 'A1' ? .85 : .95;
+    utterance.voice = voice; utterance.lang = voice.lang; utterance.rate = speed(reply.level);
     current.timer = setTimeout(() => finish(false,'TTS chưa phát. Nhấn Nghe lại AI để thử lại.'),5000);
-    utterance.onstart = () => { if (speech === current) { clearTimeout(current.timer); diagnostics.ttsStartMs = Math.round(performance.now()-started); renderDebug(); current.endTimer = setTimeout(() => finish(false,'TTS chưa báo kết thúc.'),60000); } };
+    utterance.onstart = () => { if (speech === current) { clearTimeout(current.timer); if (ended != null) { timing.toSpeech = Math.round(performance.now()-ended); report(); } diagnostics.ttsStartMs = Math.round(performance.now()-started); renderDebug(); current.endTimer = setTimeout(() => finish(false,'TTS chưa báo kết thúc.'),60000); } };
     utterance.onend = () => finish(true);
     utterance.onerror = event => {
       if (speech !== current) return;
       const code = event?.error || 'unknown';
       diagnostics.ttsError = code; renderDebug();
-      finish(false,'TTS không phát được ('+code+'). '+(code === 'not-allowed' ? 'Nhấn Nghe lại AI để cho phép phát từ thao tác của bạn.' : 'Thử giọng khác trong Settings hoặc nhấn Nghe lại AI.'));
+      finish(false,'TTS không phát được ('+code+'). '+(code === 'not-allowed' ? 'Nhấn Nghe lại AI để cho phép phát từ thao tác của bạn.' : 'Thử giọng khác trong Cài đặt hoặc nhấn Nghe lại AI.'));
     };
     try { synth.speak(utterance); } catch { finish(false,'Không phát được TTS.'); }
   });
@@ -312,8 +456,8 @@ async function playAI(reply, op) {
 async function sendText() {
   if (opening || capture || finalizing || working()) return;
   const text = el.transcript.value.trim(); if (!text) return;
-  const op = ++operation; stopSpeech(); appendBubble('user','Bạn',text);
-  try { await sendToAI(text,el.language.value,el.level.value,null,op); if (op === operation) el.transcript.value = ''; }
+  const op = ++operation; stopSpeech(); timing = {}; report(); appendBubble('user','Bạn',text);
+  try { await sendToAI(text,snapshot(),op); if (op === operation) el.transcript.value = ''; }
   catch (error) { if (op === operation) setState('ERROR',error.message); }
 }
 async function listMics() {
@@ -325,9 +469,9 @@ async function listMics() {
 async function reset() {
   await stopConversation(); ++conversation;
   for (const turn of turns) { turn.audio.pause(); turn.audio.removeAttribute('src'); turn.audio.load(); URL.revokeObjectURL(turn.url); }
-  turns.length = 0; replies.length = 0; history = {de:[],en:[]}; el.chat.replaceChildren();
+  turns.length = 0; replies.length = 0; el.chat.replaceChildren(); el.welcome.className = ''; timing = {}; begin(); settings(false);
   el.transcript.value = ''; diagnostics = {}; el.metrics.textContent = 'Chưa có số liệu';
-  setState('IDLE','Nhấn mic để thu. Nhấn lại để kết thúc và giữ bản thu.');
+  status(''); setState('IDLE');
 }
 el.talk.onclick = () => {
   if (capture) return finishCapture();
@@ -340,7 +484,7 @@ el.settingsToggle.onclick = () => settings(); el.settingsClose.onclick = () => s
 el.textToggle.onclick = async () => {
   const show = el.textComposer.hidden;
   if (show && (capture || opening || working() || speech)) await stopConversation();
-  el.textComposer.hidden = !show; el.textToggle.setAttribute('aria-expanded',String(show)); if (show) el.transcript.focus();
+  el.textComposer.hidden = !show; scrollEnd(); el.textToggle.setAttribute('aria-expanded',String(show)); if (show) el.transcript.focus();
 };
 el.send.onclick = event => { event?.preventDefault(); return sendText(); };
 el.textComposer.onsubmit = event => { event.preventDefault(); void sendText(); };
@@ -350,11 +494,10 @@ el.permission.onclick = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio:true,video:false});
     try { if (token === ticket) await listMics(); } finally { stream.getTracks().forEach(track => track.stop()); }
-    if (token === ticket) setState('IDLE','Đã cấp quyền. Chọn microphone trong Settings.');
+    if (token === ticket) setState('IDLE','Đã cấp quyền. Chọn microphone trong Cài đặt.');
   } catch (error) { if (token === ticket) setState('ERROR',error.message); }
   finally { if (token === ticket) { opening = false; controls(); } }
 };
-el.language.onchange = () => { refreshVoices(); el.transcript.placeholder = el.language.value === 'en' ? 'I am learning English…' : 'Ich lerne Deutsch…'; status('Đã đổi ngôn ngữ. Các bản thu trước vẫn được giữ.'); };
 el.debug.onchange = () => { el.debugPanel.hidden = !el.debug.checked; renderDebug(); };
 el.reloadVoices.onclick = async () => { el.reloadVoices.disabled = true; try { await loadVoices(); } finally { el.reloadVoices.disabled = false; } };
 function devicesChanged() { void listMics().catch(() => {}); }
@@ -369,8 +512,8 @@ window.addEventListener('pagehide',event => {
   navigator.mediaDevices?.removeEventListener('devicechange',devicesChanged); synth?.removeEventListener('voiceschanged',refreshVoices);
 });
 async function health() {
-  try { const response = await fetch('/api/health',{signal:AbortSignal.timeout(5000)}), data = await response.json(); el.connection.textContent = data.ok ? 'AI Local sẵn sàng' : 'AI Local chưa sẵn sàng'; }
-  catch { el.connection.textContent = 'Không kết nối được AI Local'; }
+  try { const response = await fetch('/api/health',{signal:AbortSignal.timeout(5000)}), data = await response.json(); el.model.textContent = data.modelName ? 'Model · '+data.modelName : ''; el.connection.setAttribute('data-ready',String(!!data.ok)); el.connection.textContent = data.ok ? 'AI sẵn sàng' : 'AI chưa sẵn sàng'; }
+  catch { el.connection.setAttribute('data-ready','false'); el.connection.textContent = 'Không kết nối được AI Local'; }
 }
-void loadVoices(); setState('IDLE','Nhấn mic để thu. Nhấn lại để kết thúc và nghe bản thu trong chat.');
+init(); void loadVoices(); status(''); setState('IDLE');
 void health(); setInterval(health,30000);

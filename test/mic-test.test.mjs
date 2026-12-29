@@ -37,7 +37,8 @@ test('processing is an explicit A/B choice and old callbacks cannot revive a can
 test('test page is separate from AI app and main technical controls live inside collapsed Settings',async()=>{
  const page=await readFile(new URL('../public/mic-test.html',import.meta.url),'utf8');assert.ok(!page.includes('src="/app.js"'));assert.ok(page.includes('src="/mic-check.js"'));
  const home=await readFile(new URL('../public/index.html',import.meta.url),'utf8');const main=home.slice(0,home.indexOf('<section id="settingsPanel"'));
- for(const id of ['mic','permission','voice','level','threshold','preview','transcribe'])assert.ok(!main.includes('id="'+id+'"'));
+ for(const id of ['mic','permission','voice','threshold','preview','transcribe'])assert.ok(!main.includes('id="'+id+'"'));
+ assert.match(main,/<aside>[\s\S]*id="level"[\s\S]*<\/aside>/);
  assert.match(home,/id="settingsPanel"[^>]*hidden/);assert.ok(!home.includes('id="mode"'));assert.ok(!home.includes('id="autoStart"'));assert.match(main,/id="talk"/);assert.match(main,/id="textComposer"[^>]*hidden/);
 });
 
