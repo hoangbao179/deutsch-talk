@@ -143,9 +143,11 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       const adaptive=!teacher && levelConfig.levelMode!=='fixed';
       const format=adaptive ? {...schema,properties:{...schema.properties,difficulty:{type:'string',enum:['up','hold','down']}},
         required:[...schema.required,'difficulty']} : schema;
-      const lastReply=Array.isArray(input.history)?input.history.at(-1)?.ai:null;
-      const conversational=!teacher && typeof lastReply==='string' && /[?？]/.test(lastReply);
-      const system=session.system+(conversational?'\nYour last reply asked a question. This time add a specific thought or reaction in character without another question, unless the task requires one.':'')+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
+      const freeTalk=(input.scenario??'free-talk')==='free-talk';
+      const recentQuestion=freeTalk && Array.isArray(input.history) &&
+        input.history.slice(-2).some(pair=>typeof pair?.ai==='string' && /[?？]/.test(pair.ai));
+      const style=recentQuestion?'Answer directly. Share a specific thought or personal preference in character. Use statements only. No follow-up question.':'React to a detail and add something new. Let the learner take the lead.';
+      const system=session.system+(freeTalk?'\nIMPORTANT: '+style:'')+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
         (input.text.length>450?'\nFor long input leave corrected empty and respond concisely.':'');
       const history=Array.isArray(input.history)?input.history.slice(-historyLimit).filter(x=>x&&typeof x.user==='string'&&typeof x.ai==='string').map(x=>({user:x.user.slice(0,1000),ai:x.ai.slice(0,600)})):[];
       // Reserve room for instructions, the current turn, retry and generated text.
@@ -165,6 +167,12 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         }catch(error){if(!(error instanceof SyntaxError))throw error;}
         if(out&&['reply','corrected','feedback'].every(k=>typeof out[k]==='string'&&!/<\/?think\b/i.test(out[k]))&&out.reply.trim())break;
         if(attempt===1)throw fail(502,'AI trả dữ liệu không hợp lệ sau khi đã tự thử lại. Nhấn Thử lại AI.');
+      }
+      // Keep complete statements if the model adds another interview-style
+      // question. Never discard a standalone question or a quoted question.
+      if(recentQuestion && !/[?？]/.test(input.text)){
+        const parts=out.reply.trim().match(/^(.+[.!…])\s+[^.!?？“”"]+[?？]$/u);
+        if(parts && parts[1].length>=12)out.reply=parts[1];
       }
       // An unchanged sentence must not be accompanied by an invented correction.
       if(teacher){out.corrected='';out.feedback='';}

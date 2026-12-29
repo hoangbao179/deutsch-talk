@@ -256,3 +256,13 @@ test('BALANCED preserves the newest 30 full pairs and reserves context for outpu
  await post({level:'B1',text:'Hallo',history:heavy});
  assert.ok(seen[1].history.length<30);assert.equal(seen[1].history.at(-1).ai,'31');
 });
+
+test('free talk avoids redundant follow-ups but preserves standalone questions and direct answers',async t=>{
+ let reply='Ich mag das Meer. Und du?';
+ const {post}=await fixture(t,{fetcher:async()=>Response.json({message:{content:JSON.stringify({reply,corrected:'',feedback:''})}})});
+ const input={level:'B1',text:'Ich schwimme gern.',history:[{user:'Hallo',ai:'Was machst du gern?'}]};
+ assert.equal((await (await post(input)).json()).reply,'Ich mag das Meer.');
+ assert.equal((await (await post({...input,text:'Und du?'})).json()).reply,reply);
+ reply='Schwimmst du im Meer?';
+ assert.equal((await (await post(input)).json()).reply,reply);
+});
