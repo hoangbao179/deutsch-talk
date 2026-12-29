@@ -163,3 +163,14 @@ test('a confirmed resumption replaces the trim marker without removing a mid-sen
  frames(1,true,.03);frames(3,false,0);
  assert.equal(gate.lastVoiceSample,135*320);
 });
+
+test('auto filters relative distant speech on start and resume but keeps soft endings',()=>{
+ const g=new Endpoint(2500,'auto');g.reference=.04;
+ let now=0;
+ const speak=(n,v)=>{for(let i=0;i<n;i++)g.frame(v>0,now+=20,v*(i%2?1:.6),true);};
+ speak(40,.002);assert.equal(g.detected,undefined);
+ speak(40,.035);speak(20,.002);assert.equal(g.lastVoice,now);
+ speak(15,0);const deadline=g.deadline;
+ speak(40,.002);assert.equal(g.deadline,deadline);assert.equal(g.resets,0);
+ speak(25,.018);assert.equal(g.resets,1);
+});

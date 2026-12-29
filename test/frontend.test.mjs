@@ -659,3 +659,22 @@ test('conversation sends 30 previous exchanges, then slides forward and resets o
  b.get('language').value='en';b.get('language').onchange();await send(b,'Fresh');
  assert.deepEqual(latestChat(b).history,[]);
 });
+
+test('voice shortcuts cancel safely and replace only the last pair without another transcription',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;
+ await send(b,'First');
+ await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ const t=inspect(b,'turns.at(-1)');
+ assert.equal(t.shortcuts.hidden,false);
+ await t.editTurn.onclick();t.cancelEdit.onclick();
+ assert.equal(inspect(b,'history.length'),2);
+ await t.editTurn.onclick();t.editor.value='My intended sentence';t.editor.oninput();
+ await t.submit.onclick();
+ assert.equal(latestChat(b).text,'My intended sentence');
+ assert.deepEqual(latestChat(b).history.map(x=>x.user),['First']);
+ assert.equal(b.calls.filter(c=>c.path.startsWith('/api/transcribe')).length,1);
+ assert.equal(inspect(b,'history.length'),2);
+ await t.retryVoice.onclick();await b.get('talk').onclick();await settle();
+ assert.equal(inspect(b,'turns.at(-1).hint.hidden'),false);
+ assert.equal(inspect(b,'history.length'),2);
+});

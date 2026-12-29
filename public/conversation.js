@@ -97,8 +97,20 @@
       // libfvad hangover can mark even digital silence as speech. No positive
       // amplitude threshold: preserve soft voices on low-gain devices.
       const canLearn=!this.frames && (this.detected==null || this.deadline!=null);
-      const voice=this.ambient?this.ambient.accept(raw,strict,rms,canLearn):raw && rms!==0;
-      if(this.ambient)this.floor=this.ambient.floor;
+      let voice=this.ambient?this.ambient.accept(raw,strict,rms,canLearn):raw && rms!==0;
+      if(this.ambient){
+        this.floor=this.ambient.floor;
+        // Relative to confirmed speech on this mic. Never gate a quieter
+        // ending or assume a level for a new speaker's first utterance.
+        const ref=this.level || this.reference;
+        if(voice && rms!=null && ref && (this.detected==null || this.deadline!=null)){
+          const ratio=strict ? .12 : .18;
+          if(rms<ref*ratio){voice=false;this.distant=(this.distant||0)+1;}
+        }
+        if(voice && rms>0 && this.detected!=null && this.deadline==null){
+          this.level=this.level==null?rms:this.level+(rms-this.level)*(rms>this.level ? .09 : .018);
+        }
+      }
       this.rms=rms;
       const {quiet,start,resume}=this.profile;
       if(this.detected!=null && this.deadline==null){
@@ -133,7 +145,10 @@
       if(resuming){
         this.resets++;
         this.reason='confirmed resume: '+this.votes+'/'+this.frames+' voiced frames';
-      }else this.detected=now;
+      }else{
+        this.detected=now;
+        if(this.ambient && rms>0)this.level=rms;
+      }
       this.lastVoice=now;this.lastVoiceSample=this.sampleEnd;
       this.deadline=null;
       this.quietFrames=this.quietVotes=0;
@@ -147,7 +162,7 @@
     debug(now){
       return {mode:this.profile.mode,raw:this.raw,auto:!!this.ambient,
         steadyThreshold:this.ambient && this.floor!=null?this.floor*1.2:undefined,
-        strictVoice:this.ambient?.strict,steadyBackground:this.ambient?.steady,confirmed:this.detected!=null && this.deadline==null,
+        voiceReference:this.level||this.reference,weakFrames:this.distant||0,strictVoice:this.ambient?.strict,steadyBackground:this.ambient?.steady,confirmed:this.detected!=null && this.deadline==null,
         rms:this.rms,noiseFloor:this.floor??null,candidateMs:this.frames*20,
         silenceMs:this.quietFrames?Math.round(now-this.quietAt):0,
         resets:this.resets,rejected:this.rejected,lastResetReason:this.reason};

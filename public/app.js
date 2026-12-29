@@ -52,14 +52,14 @@ function showRate() {
   el.rate.value = speed(prefs.level);
   el.rateLabel.textContent = el.rate.value+'×';
 }
-let history = [], greeting;
+let history = [], greeting, nearVoice;
 function snapshot() {
   return {language:prefs.language,level:plan.currentLevel,scenario:prefs.scenario,history,conversationId:sessionId,...plan};
 }
 function scrollEnd() { el.feed.scrollTop = el.feed.scrollHeight; }
 function begin() {
   closeTurnMenu();stopListening();pauseAudio();
-  history = [];
+  history = [];nearVoice=retryPhrase=undefined;
   showLearning();topics();
   const {language,scenario} = prefs, level=plan.currentLevel;
   const item = scenarios.find(s => s.id === scenario);
@@ -481,6 +481,11 @@ async function runTurn(turn, aiOnly = false, reviewed=false) {
       if(turn.sent && data.text.length>1000){
         turn.transcript.textContent=data.text;
         throw Error('Bản nhận diện dài hơn 1.000 ký tự. Hãy sao chép và rút gọn trước khi gửi lại.');
+      }
+      if(!turn.sent){
+        turn.repeated=!!retryPhrase && retryPhrase.trim().toLowerCase()===data.text.trim().toLowerCase();
+        retryPhrase=undefined;
+        if(turn.vad?.level)nearVoice={device:turn.vad.device,level:turn.vad.level,at:performance.now()};
       }
       turn.original=turn.text=data.text;turn.transcript.textContent=data.text;turn.metadata.edited=false;
       diagnostics.sttMs = data.wallMs; timing.stt = data; report();

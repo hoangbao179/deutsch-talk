@@ -136,6 +136,7 @@ function wizardStep(value){
   }
   if(step===3){
     if(setupLanguage!==prefs.language || setupSelection!==prefs.selection)choose(setupLanguage,setupSelection,prefs.level);
+    el.audioOptions.querySelector?.("details")?.setAttribute("open","");
     el.soundStep.append(el.audioOptions);
     el.sampleStatus.textContent='Chỉ nghe thử trên máy. Bạn cũng có thể nhập text.';
   }else el.audioHome.append(el.audioOptions);
@@ -155,6 +156,7 @@ async function exitSample(){
 async function closeSetup(textOnly){
   await exitSample();
   prefs.onboardingCompleted=true;save();
+  el.audioOptions.querySelector?.("details")?.removeAttribute("open");
   el.audioHome.append(el.audioOptions);el.wizard.close();step=0;
   if(textOnly){
     el.textComposer.hidden=false;controls();el.textToggle.setAttribute('aria-expanded','true');el.transcript.focus();
@@ -459,6 +461,9 @@ function attachDetector(s){
   if(s.closed || s!==capture || s.finishing)return;
   if(s.handsFree && ctx.sampleRate!==16000)throw Error('Expected 16 kHz PCM');
   const gate=new Endpoint(prefs.delay||defaultDelay,prefs.sensitivity);
+  gate.device=s.trackAtStart.settings.deviceId || el.mic.value || 'default';
+  if(gate.ambient && nearVoice?.device===gate.device && performance.now()-nearVoice.at<90000)
+    gate.reference=nearVoice.level;
   s.analyzedSamples=0;
   gate.sampleEnd=0;
   const consume=detector(vadModule,ctx.sampleRate,(voice,rms,strict)=>{
@@ -512,6 +517,10 @@ function updateMenus(){
   for(const turn of userTurns){
     syncPlayer(turn);
     const last=completed.at(-1)?.turn===turn && turn.conversationId===sessionId;
+    if(turn.shortcuts){
+      turn.shortcuts.hidden=!last || !!draft || listeningBlocked();
+      turn.hint.hidden=turn.shortcuts.hidden || !turn.repeated;
+    }
     turn.remove.hidden=!!turn.sent;
     turn.undo.hidden=turn.again.hidden=!last;
     turn.undo.disabled=turn.again.disabled=!!draft || !!capture || opening || finalizing || working();
@@ -542,39 +551,68 @@ async function removeUnsent(turn){
   if(!turn.deleted && !turn.sent)disposeTurn(turn);
   setState('IDLE','Đã xóa bản nháp.');
 }
+async function revise(turn,record){
+  if(completed.at(-1)?.turn!==turn || turn.conversationId!==sessionId || draft || listeningBlocked())return;
+  await stopConversation('');
+  if(turn.deleted || completed.at(-1)?.turn!==turn || draft || listeningBlocked())return;
+  if(record)return undo(turn,true);
+  showDraft(turn,true);
+  turn.editor.focus();
+  turn.editor.scrollIntoView?.({block:'center'});
+}
+function rollback(turn,pair){
+  completed.pop();history=turn.history;
+  plan={...pair.plan};evidence=pair.evidence;updateDifficulty();
+  for(const reply of [...replies])if(reply.turnId===turn.turnId){
+    reply.box.remove();forget(replies,reply);
+  }
+}
 async function undo(turn,again){
   const pair=completed.at(-1);
   if(pair?.turn!==turn || turn.conversationId!==sessionId || capture || draft || opening || finalizing || working())return;
   hands='off';
   await stopConversation('');
   if(completed.at(-1)!==pair)return;
-  completed.pop();history=turn.history;
-  plan={...pair.plan};evidence=pair.evidence;updateDifficulty();
-  for(const reply of [...replies])if(reply.turnId===turn.turnId){
-    reply.box.remove();forget(replies,reply);
-  }
+  rollback(turn,pair);
+  if(again && turn.audio)retryPhrase=turn.original;
   disposeTurn(turn);setState('IDLE','Đã hoàn tác lượt vừa rồi.');
   if(again && !document.hidden)await startRecording();
 }
-function showDraft(turn){
+let retryPhrase;
+function showDraft(turn,editing=false){
   draft=turn;
   turn.reviewAt=performance.now();
   const panel=document.createElement('div');panel.className='draft';
   const label=document.createElement('label');
   label.textContent=turn.text.length>1000?'Bản ghi dài. Chỉnh còn tối đa 1.000 ký tự trước khi gửi.':'Bản nháp · Chỉnh nội dung trước khi gửi';
   const editor=document.createElement('textarea');editor.value=turn.text;editor.rows=4;
+  if(editing)label.textContent='Bạn muốn nói gì? Gửi lại sẽ thay câu trả lời gần nhất.';
   turn.editor=editor;label.append(editor);panel.append(label);
   const counter=document.createElement('small');panel.append(counter);
   const bar=document.createElement('div');bar.className='turnTools';panel.append(bar);
-  choiceButton(bar,'Xóa',()=>removeUnsent(turn));
-  choiceButton(bar,'Thu lại',async()=>{
-    if(draft!==turn)return;
-    const running=hands==='active';
-    await removeUnsent(turn);
-    if(!document.hidden){if(running)hands='active';await startRecording();}
-  });
-  const send=choiceButton(bar,'Gửi cho AI',()=>{
+  if(editing){
+    turn.cancelEdit=choiceButton(bar,'Hủy',()=>{
+      if(draft!==turn)return;
+      panel.remove();draft=null;turn.transcript.hidden=false;setState('IDLE','');
+    });
+  }else{
+    choiceButton(bar,'Xóa',()=>removeUnsent(turn));
+    choiceButton(bar,'Thu lại',async()=>{
+      if(draft!==turn)return;
+      const running=hands==='active';
+      await removeUnsent(turn);
+      if(!document.hidden){if(running)hands='active';await startRecording();}
+    });
+  }
+  const send=choiceButton(bar,editing?'Gửi lại':'Gửi cho AI',()=>{
     if(draft!==turn || send.disabled || opening || capture || working())return;
+    if(editing){
+      const pair=completed.at(-1);
+      if(pair?.turn!==turn || turn.conversationId!==sessionId)return;
+      rollback(turn,pair);
+      turn.sent=false;turn.repeated=false;turn.sampleText=undefined;
+      turn.panel?.remove();turn.panel=null;turn.compare.setAttribute('aria-expanded','false');
+    }
     timing.review=Math.round(performance.now()-turn.reviewAt);
     turn.text=editor.value.trim();
     turn.metadata.edited=turn.text!==turn.original;

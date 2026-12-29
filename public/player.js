@@ -302,6 +302,12 @@ function buildMenu(t){
     t.compareItem=item('Nghe đối chiếu',()=>togglePanel(t,true));
     t.recognize=item('Nhận diện lại',()=>runTurn(t));
     t.ask=item('Yêu cầu AI trả lời lại',()=>runTurn(t,true));
+    t.hint=part('small','retryHint','Máy vẫn nghe như lần trước. Chọn Sửa câu để nhập ý bạn, rồi nghe mẫu.');
+    t.shortcuts=part('div','turnTools voiceFix');
+    t.editTurn=choiceButton(t.shortcuts,'Sửa câu',()=>revise(t,false));
+    t.retryVoice=choiceButton(t.shortcuts,'Nói lại',()=>revise(t,true));
+    t.hearModel=choiceButton(t.shortcuts,'Nghe mẫu',()=>{togglePanel(t,true);return listen(t,'model');});
+    t.box.append(t.hint,t.shortcuts);
     t.compare=action(t.box,'Nghe đối chiếu','compare',()=>togglePanel(t));
     t.compare.className='compareLink';t.compare.setAttribute('aria-expanded','false');
   }

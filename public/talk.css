@@ -266,3 +266,10 @@ dialog button small{display:block;font-weight:400;color:var(--muted);margin-top:
 .sampleState:empty{display:none}
 @media(max-width:500px){.bubble .sampleActions button{min-height:40px}.sampleTools button{min-height:36px}}
 #model{display:block;white-space:pre-line;overflow-wrap:anywhere}
+
+.voiceFix{margin:10px 0 4px;gap:6px}
+.bubble .voiceFix button{min-height:40px;border:1px solid currentColor;background:transparent;color:inherit}
+.bubble .voiceFix button:hover,.bubble .voiceFix button:focus-visible{background:#ffffff26}
+.retryHint{display:block;margin-top:10px;line-height:1.5}
+.voiceFix[hidden],.retryHint[hidden]{display:none}
+.advanced>summary{cursor:pointer;padding:10px 0;font-weight:600}

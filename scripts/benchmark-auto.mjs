@@ -18,6 +18,7 @@ repeated.set(speech);
 repeated.set(speech,speech.length+32000);
 function trial(name,gain,profile,delay,seed){
   const gate=new Endpoint(delay,profile);
+  if(name==='distantStart' && profile==='auto')gate.reference=.05;
   const clip=name==='pause2s'?repeated:speech;
   const onset=name==='immediate'?0:32000;
   const end=onset+(gain?clip.length:0);
@@ -25,6 +26,7 @@ function trial(name,gain,profile,delay,seed){
   const input=Float32Array.from({length:end+80000},(_,i)=>{
     const t=i/16000;
     let sample=(clip[i-onset]||0)*gain;
+    if(name==='distantStart' || name==='distantResume')sample+=(speech[i-end-9600]||0)*.02;
     const since=(i-end)/16000;
     if(name==='breath' && since>.5 && since<.68)
       sample+=.012*random()*Math.sin(Math.PI*(since-.5)/.18);
@@ -50,7 +52,7 @@ function trial(name,gain,profile,delay,seed){
     onset:gate.detected-onset/16,delay:finish-end/16};
 }
 const cases=[
- ['quiet',1],['immediate',1],['fan',0],['fan',1],['keys',0],['keys',1],
+ ['distantStart',0],['distantResume',1],['quiet',1],['immediate',1],['fan',0],['fan',1],['keys',0],['keys',1],
  ['quiet',.02],['quiet',.005],['fan',.1],['change',1],['after',1],
  ['louder',0],['typing',0],['typing',1],['breath',1],['pause2s',1]
 ];

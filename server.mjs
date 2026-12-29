@@ -143,7 +143,9 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       const adaptive=!teacher && levelConfig.levelMode!=='fixed';
       const format=adaptive ? {...schema,properties:{...schema.properties,difficulty:{type:'string',enum:['up','hold','down']}},
         required:[...schema.required,'difficulty']} : schema;
-      const system=session.system+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
+      const lastReply=Array.isArray(input.history)?input.history.at(-1)?.ai:null;
+      const conversational=!teacher && typeof lastReply==='string' && /[?？]/.test(lastReply);
+      const system=session.system+(conversational?'\nYour last reply asked a question. This time add a specific thought or reaction in character without another question, unless the task requires one.':'')+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
         (input.text.length>450?'\nFor long input leave corrected empty and respond concisely.':'');
       const history=Array.isArray(input.history)?input.history.slice(-historyLimit).filter(x=>x&&typeof x.user==='string'&&typeof x.ai==='string').map(x=>({user:x.user.slice(0,1000),ai:x.ai.slice(0,600)})):[];
       // Reserve room for instructions, the current turn, retry and generated text.

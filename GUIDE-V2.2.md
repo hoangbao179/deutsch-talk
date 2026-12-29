@@ -66,3 +66,9 @@ Chrome headless trên máy phát triển, hai mẫu khoảng 3,9 giây mỗi ch�
 - So sánh loa ngoài và tai nghe qua 5 lượt rảnh tay, kiểm tra AI có tự nghe mình không.
 - Thử tạm dừng lúc AI đọc, chuyển tab, khóa màn hình và kết thúc. Kiểm tra biểu tượng mic tắt.
 - Mở bàn phím điện thoại để sửa lời nhận diện, kiểm tra nút gửi và thử bản thu dài 120 giây.
+
+## V2.3 · Hội thoại tự nhiên
+
+Ngay dưới bản ghi vừa được trả lời, chọn **Sửa câu** để sửa chữ và gửi lại, hoặc **Hủy** để giữ nguyên. Bản thu gốc vẫn phát được sau khi sửa. **Nói lại** bỏ lượt vừa rồi và mở mic để thu lại. **Nghe mẫu** mở phần đối chiếu để nghe chậm hoặc thay đổi nội dung đọc. Nếu đang thu âm rảnh tay, hãy tạm dừng trước khi sửa.
+
+Trong Cài đặt → Cài đặt nâng cao, bật **Xem lại trước khi gửi** nếu muốn kiểm tra mọi bản ghi. Độ nhạy Tự động dùng mức giọng vừa nhận trên cùng mic trong 90 giây để giảm kích hoạt bởi tiếng nói nhỏ ở xa. Lượt đầu chưa có mức tham chiếu. Nếu có nhiều người nói gần nhau, thử Chống ồn. Nếu đổi người nói và giọng mới nhỏ hơn nhiều, thử Cao hoặc mở hội thoại mới.
