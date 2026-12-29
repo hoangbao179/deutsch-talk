@@ -1,3 +1,4 @@
+import {configuration,localURL,complete} from './providers.mjs';
 import {practice,validLanguage} from './prompts.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -33,13 +34,17 @@ async function body(req,max,signal){
     req.once('aborted',onAbort);signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)onAbort();
   });
 }
-export function createApp({model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fetch,timeout=Number(process.env.AI_TIMEOUT_MS||60000),rateLimit=Number(process.env.AI_RATE_LIMIT||30),queueMax=Number(process.env.AI_QUEUE_MAX||10)}={}){
+export function createApp({config=configuration(),model=config.model,fetcher=fetch,timeout=Number(process.env.AI_TIMEOUT_MS||60000),rateLimit=Number(process.env.AI_RATE_LIMIT||30),queueMax=Number(process.env.AI_QUEUE_MAX||10)}={}){
   for(const [key,value] of Object.entries({timeout,rateLimit,queueMax}))if(!Number.isInteger(value)||value<1)throw new Error('Invalid configuration: '+key);
-  const localURL=(value,fallback)=>{const u=new URL(value||fallback);if(u.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password)throw new Error('AI services must use loopback HTTP');return u.origin;};
-  const ollama=localURL(process.env.OLLAMA_URL,'http://127.0.0.1:11434');
+  const {lm,url,context,output}=config;
+  const tts=localURL(process.env.TTS_URL,'http://127.0.0.1:8002');
   const stt=localURL(process.env.STT_URL,'http://127.0.0.1:8001');
-  const context=Number(process.env.AI_MAX_CONTEXT||2048),output=Number(process.env.AI_MAX_OUTPUT_TOKENS||256);
-  if(!Number.isInteger(context)||context<1024||context>8192||!Number.isInteger(output)||output<64||output>1024)throw new Error('Invalid AI token limits');
+  const voices=async()=>{
+    const r=await fetcher(tts+'/voices',{signal:AbortSignal.timeout(2000),redirect:'error'});
+    if(!r.ok)return [];
+    const data=await r.json();
+    return data.engine==='kokoro' && Array.isArray(data.voices)?data.voices.filter(v=>typeof v==='string' && /^[ab][fm]_[a-z]+$/.test(v)):[];
+  };
   let active=false;const queue=[];let windowStart=Date.now(),count=0;
   return http.createServer({requestTimeout:timeout+10000,headersTimeout:10000},async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
@@ -49,16 +54,17 @@ export function createApp({model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fe
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const path=req.url?.split('?')[0];
     if(req.method==='GET'&&path==='/api/health'){
-      const probe=async url=>{try{const r=await fetcher(url,{signal:AbortSignal.timeout(3000)});if(!r.ok)return null;return await r.json();}catch{return null;}};
-      const [models,whisper]=await Promise.all([probe(ollama+'/api/tags'),probe(stt+'/health')]);
-      const modelReady=!!models?.models?.some(m=>m.name===model||m.model===model);
-      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,ollama:!!models,modelName:model,model:modelReady,stt:whisper?.ok===true,active,queued:queue.length});
+      const probe=async url=>{try{const r=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(3000)});if(!r.ok)return null;return await r.json();}catch{return null;}};
+      const [models,whisper]=await Promise.all([probe(url+(lm?'/v1/models':'/api/tags')),probe(stt+'/health')]);
+      const modelReady=lm?!!models?.data?.some(m=>m.id===model || (config.managed && m.id?.startsWith('lingua-'))):!!models?.models?.some(m=>m.name===model||m.model===model);
+      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,provider:config.name,ollama:!lm&&!!models,modelName:model,model:modelReady,stt:whisper?.ok===true,active,queued:queue.length});
     }
+    if(req.method==='GET'&&path==='/api/tts/voices')return json(res,200,{voices:await voices().catch(()=>[])});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
       try{const [name,type]=files[path];const data=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'Content-Type':type});res.end(data);}
       catch{json(res,500,{error:'Không đọc được giao diện.'});}return;
     }
-    if(req.method!=='POST'||!['/api/chat','/api/transcribe'].includes(path))return json(res,404,{error:'Not found'});
+    if(req.method!=='POST'||!['/api/chat','/api/transcribe','/api/tts'].includes(path))return json(res,404,{error:'Not found'});
     // Custom header prevents cross-site form requests; no CORS is enabled.
     if(req.headers['x-demo-request']!=='1')return json(res,403,{error:'Request không hợp lệ.'});
     if(Date.now()-windowStart>=60000){windowStart=Date.now();count=0;}
@@ -102,6 +108,18 @@ export function createApp({model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fe
       }
       if(!(req.headers['content-type']||'').startsWith('application/json'))throw fail(415,'Cần JSON.');
       let input;try{input=JSON.parse((await body(req,24*1024,controller.signal)).toString('utf8'));}catch(e){if(e.status)throw e;throw fail(400,'JSON không hợp lệ.');}
+      if(path==='/api/tts'){
+        const {text,voice,speed=1}=input || {};
+        if(typeof text!=='string'||!text.trim()||text.length>600||!Number.isFinite(speed)||speed<.5||speed>1.5||
+           !(await voices()).includes(voice))throw fail(400,'Giọng đọc hoặc nội dung không hợp lệ.');
+        const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(14000)]);
+        const r=await fetcher(tts+'/synthesize',{method:'POST',signal,redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,voice,speed})});
+        if(!r.ok||!r.headers.get('content-type')?.startsWith('audio/wav'))throw fail(503,'Kokoro không khả dụng.');
+        const audio=Buffer.from(await r.arrayBuffer());
+        if(audio.length<=44||audio.toString('ascii',0,4)!=='RIFF'||audio.toString('ascii',8,12)!=='WAVE')throw fail(502,'WAV không hợp lệ.');
+        res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':audio.length});
+        return res.end(audio);
+      }
       if(!input||typeof input.text!=='string'||!input.text.trim()||input.text.length>1000)throw fail(400,'Câu trả lời hoặc trình độ không hợp lệ.');
       const session=practice(input,context,output);
       if(!session || 'system' in input || 'prompt' in input || 'systemPrompt' in input)throw fail(400,'Ngôn ngữ, trình độ hoặc tình huống không hợp lệ.');
@@ -115,17 +133,19 @@ export function createApp({model=process.env.OLLAMA_MODEL||'qwen3:4b',fetcher=fe
       for(let attempt=0;attempt<2;attempt++){
         controller.signal.throwIfAborted();
         const instruction=system+(attempt?'\nLần trước kết quả không đúng định dạng. Chỉ trả một JSON hoàn chỉnh với reply, corrected, feedback là chuỗi. Viết thật ngắn, không giải thích ngoài JSON.':'');
-        const r=await fetcher(ollama+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,stream:false,think:false,format:schema,keep_alive:'15m',options:{num_ctx:context,num_predict:output,temperature:attempt?0:0.3},messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({history,utterance:input.text.trim()})}]}),signal:controller.signal});
-        if(!r.ok)throw fail(503,'Ollama chưa sẵn sàng. Kiểm tra model.');
         out=null;
-        try{data=await r.json();out=JSON.parse(data?.message?.content);}catch(error){if(!(error instanceof SyntaxError))throw error;}
-        if(out&&['reply','corrected','feedback'].every(k=>typeof out[k]==='string')&&out.reply.trim())break;
+        try{
+          data=await complete({...config,model},fetcher,[{role:'system',content:instruction},
+            {role:'user',content:JSON.stringify({history,utterance:input.text.trim()})}],schema,attempt?0:0.3,controller.signal);
+          out=JSON.parse(data.content??'null');
+        }catch(error){if(!(error instanceof SyntaxError))throw error;}
+        if(out&&['reply','corrected','feedback'].every(k=>typeof out[k]==='string'&&!/<\/?think\b/i.test(out[k]))&&out.reply.trim())break;
         if(attempt===1)throw fail(502,'AI trả dữ liệu không hợp lệ sau khi đã tự thử lại. Nhấn Thử lại AI.');
       }
       // An unchanged sentence must not be accompanied by an invented correction.
       if(teacher){out.corrected='';out.feedback='';}
       else if(out.corrected.trim()===input.text.trim())out.feedback='AI không đề xuất sửa ngữ pháp cho câu này.';
-      return json(res,200,{reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,inferenceMs:Number.isFinite(data.eval_duration)?Math.round(data.eval_duration/1e6):null,tokens:data.eval_count??null,tps:Number.isFinite(data.eval_count)&&data.eval_duration>0?Math.round(data.eval_count*1e9/data.eval_duration):null});
+      return json(res,200,{reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,inferenceMs:data.inferenceMs,tokens:data.tokens,tps:data.tps});
     }catch(e){json(res,controller.signal.aborted?504:e.status||503,{error:controller.signal.aborted?'Hết thời gian chờ AI.':e.status?e.message:'Không kết nối được AI local. Kiểm tra terminal.'});}
     finally{clearTimeout(deadline);res.off('close',cancel);const next=queue.shift();if(next)next.resolve();else active=false;}
   });

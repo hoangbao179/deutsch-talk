@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const sources=await Promise.all(['catalog.js','audio-core.js','app.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
 const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve();};
-async function browser(localStorage){
+async function browser(localStorage={getItem:()=>'{"language":"de"}',setItem(){}}){
  const elements=new Map(),tracks=[],constraints=[],calls=[],recorders=[],contexts=[],worklets=[],utterances=[],revoked=[],createdWhileLive=[];
  let now=0,serial=0,amplitude=0;const timers=new Map(),frames=new Map();
  function element(id=''){
@@ -154,10 +154,10 @@ test('cancel and reset ignore a late response even if transport ignores abort',a
 });
 
 test('preferences validate storage, restore local voices by language and exclude conversations',async()=>{
- for(const raw of ['{','null','{"language":"constructor","level":"C2","scenario":"bad","rate":4,"autoplay":0}']){
+ for(const raw of ['{','null','{"language":"constructor","level":"Z9","scenario":"bad","rate":4,"autoplay":0}']){
    const b=await browser({getItem:()=>raw,setItem(){throw Error();}});
-   assert.equal(b.get('language').value,'de');assert.equal(b.get('level').value,'A1');
-   assert.equal(b.get('autoplay').checked,true);assert.equal(b.get('rate').value,.85);
+   assert.equal(b.get('language').value,'en');assert.equal(b.get('level').value,'A1');
+   assert.equal(b.get('autoplay').checked,true);assert.equal(b.get('rate').value,1);
    b.get('soundToggle').onclick();
  }
  let saved;
@@ -187,4 +187,57 @@ test('end-to-speech timing waits for onstart and ignores replay',async()=>{
  const replay=vm.runInContext('replies[0]',b.context).replay.onclick();
  await b.advance(100);b.utterances[1].onstart();b.utterances[1].onend();await replay;
  assert.match(b.get('metrics').textContent,/→ TTS 237 ms/);
+});
+
+test('new users get English, Kokoro and advanced levels, German stays on browser voice',async()=>{
+ const b=await browser({getItem:()=>null,setItem(){}});
+ assert.equal(b.get('language').value,'en');
+ assert.equal(b.get('rate').value,1);
+ b.harness.response=async()=>Response.json({voices:['am_michael','af_heart']});
+ await vm.runInContext('discoverVoices()',b.context);
+ assert.equal(b.get('voice').value,'af_heart');
+ assert.equal(b.get('engine').value,'kokoro');
+ b.get('level').value='C2';b.get('level').onchange();
+ b.get('language').value='de';b.get('language').onchange();
+ assert.equal(b.get('level').value,'B2');
+ assert.equal(b.get('engine').value,'browser');
+ assert.equal(b.get('engineField').hidden,true);
+});
+
+test('Kokoro late response is discarded, error falls back once, replay and mic release audio',async()=>{
+ const b=await browser({getItem:()=>null,setItem(){}});
+ voices(b);
+ const players=[];
+ b.context.Audio=class{
+  constructor(url){this.src=url;players.push(this);}
+  play(){this.onplaying();return Promise.resolve();}
+  pause(){this.paused=true;}
+  removeAttribute(){this.src='';}
+  load(){}
+ };
+ b.harness.response=async()=>Response.json({voices:['af_heart']});
+ await vm.runInContext('discoverVoices()',b.context);
+ let release;
+ b.harness.response=()=>new Promise(resolve=>release=resolve);
+ const waiting=b.get('previewVoice').onclick();
+ await b.get('cancel').onclick();
+ release(new Response('late'));await waiting;
+ assert.equal(players.length,0);assert.equal(b.utterances.length,0);
+ b.harness.response=async()=>new Response('',{status:503});
+ const failed=b.get('previewVoice').onclick();await settle();
+ assert.equal(b.utterances.length,1);
+ b.utterances[0].onend();await failed;
+ b.harness.response=async(path,opts)=>{
+  if(path==='/api/chat')return Response.json({reply:'Only this.',feedback:'Private',corrected:'Never read'});
+  assert.equal(path,'/api/tts');assert.equal(JSON.parse(opts.body).text,'Only this.');
+  return new Response('wave');
+ };
+ const sent=send(b,'test');await settle();
+ assert.equal(players.length,1);
+ const replay=vm.runInContext('replies[0].replay.onclick()',b.context);
+ await settle();assert.equal(players[0].paused,true);assert.equal(players.length,2);
+ await b.get('talk').onclick();await sent;await replay;
+ assert.equal(players[1].paused,true);
+ assert.equal(b.revoked.length,2);assert.equal(b.utterances.length,1);
+ assert.equal(b.state(),'RECORDING');
 });

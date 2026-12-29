@@ -8,6 +8,18 @@ function Read-Config {
     foreach ($line in @((Get-Content (Join-Path $Root '.env.example')) + (Get-Content (Join-Path $Root '.env')))) {
         if ($line -match '^\s*([A-Z_]+)\s*=\s*(.*?)\s*$') { $config[$matches[1]] = $matches[2].Trim('"').Trim("'") }
     }
+    if ($env:AI_PROFILE) { $config.AI_PROFILE=$env:AI_PROFILE.ToUpperInvariant() }
+    if ($config.AI_PROFILE) {
+        switch ($config.AI_PROFILE) {
+            'ECO' { $config.LLM_PROVIDER='ollama'; $config.OLLAMA_MODEL='qwen3:4b'; $config.AI_MAX_CONTEXT=2048; $config.AI_IDLE_TTL_SECONDS=60 }
+            'BALANCED' { $config.LLM_PROVIDER='lmstudio'; $config.LMSTUDIO_MODEL='qwen3-8b'; $config.AI_MAX_CONTEXT=3072; $config.AI_IDLE_TTL_SECONDS=300 }
+            default { throw 'AI_PROFILE must be ECO or BALANCED.' }
+        }
+    }
+    if ($config.LLM_PROVIDER -notin 'ollama','lmstudio') { throw 'Invalid LLM_PROVIDER' }
+    foreach ($key in 'LMSTUDIO_URL','OLLAMA_URL','STT_URL','TTS_URL') {
+        if ($config[$key] -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):[0-9]+$') { throw "Expected loopback HTTP for $key" }
+    }
     return $config
 }
 function Find-Tool($Name, $Fallback) {
@@ -32,10 +44,21 @@ function Assert-Free($Port) {
     try { $client.Connect('127.0.0.1', [int]$Port); throw "Port $Port đang được dùng; không dừng process khác tự động." }
     catch [Net.Sockets.SocketException] { } finally { $client.Dispose() }
 }
+function Test-OwnedProcess($Saved) {
+    $proc = Get-Process -Id $Saved.pid -ErrorAction SilentlyContinue
+    return ($proc -and $proc.Path -and $proc.StartTime -and $Saved.root -eq $Root -and
+        $proc.Path -eq $Saved.executable -and $proc.StartTime.ToUniversalTime().Ticks.ToString() -eq $Saved.started)
+}
 function Start-Owned($Name, $File, $Arguments) {
     $state = Join-Path $Runtime "$Name.json"
-    if (Test-Path $state) { throw "Đã có state $Name. Chạy stop.ps1 trước để kiểm tra và dọn state." }
+    if (Test-Path $state) {
+        $saved = Get-Content $state -Raw | ConvertFrom-Json
+        if (Test-OwnedProcess $saved) { throw "Already running: $Name" }
+        Move-Item -LiteralPath $state -Destination "$state.stale-$([guid]::NewGuid())"
+    }
     $proc = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $Runtime "$Name.out.log") -RedirectStandardError (Join-Path $Runtime "$Name.err.log")
-    @{ pid = $proc.Id; started = $proc.StartTime.ToUniversalTime().Ticks.ToString(); executable = [IO.Path]::GetFullPath($File); root = $Root } | ConvertTo-Json | Set-Content $state
+    $record = @{ pid = $proc.Id; started = $proc.StartTime.ToUniversalTime().Ticks.ToString(); executable = [IO.Path]::GetFullPath($File); root = $Root }
+    if ($Name -eq 'ollama') { $record.model=$config.OLLAMA_MODEL; $record.endpoint=$config.OLLAMA_URL }
+    $record | ConvertTo-Json | Set-Content $state
     Write-Host "Started $Name (PID $($proc.Id))"
 }

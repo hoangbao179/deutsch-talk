@@ -148,3 +148,51 @@ test('all 68 valid sessions use trusted roles, openings and CEFR levels',async t
    } else assert.doesNotMatch(system,/chỉ là học sinh/);
  }
 });
+
+test('LM Studio strict schema, reasoning isolation, retry and advanced English',async t=>{
+ const {configuration}=await import('../providers.mjs');
+ const config=configuration({LLM_PROVIDER:'lmstudio'});
+ const eco=configuration({AI_PROFILE:'ECO',LLM_PROVIDER:'lmstudio',AI_MAX_CONTEXT:'3072'});
+ assert.equal(eco.context,2048);assert.equal(eco.ttl,60);assert.equal(eco.name,'ollama');
+ assert.equal(configuration({AI_PROFILE:'BALANCED',AI_MAX_CONTEXT:'2048'}).context,3072);
+ assert.equal(config.ttl,300);assert.equal(config.context,3072);
+ assert.throws(()=>configuration({AI_MAX_CONTEXT:4097}));
+ assert.throws(()=>configuration({LLM_PROVIDER:'lmstudio',LMSTUDIO_URL:'https://example.org'}));
+ const calls=[];
+ const {post,base}=await fixture(t,{config,fetcher:async(url,opts)=>{
+  if(url.endsWith('/v1/models'))return Response.json({data:[{id:'qwen3-8b'}]});
+  if(url.endsWith('/health'))return Response.json({ok:true});
+  assert.equal(url,'http://127.0.0.1:1234/v1/chat/completions');
+  const body=JSON.parse(opts.body);calls.push(body);
+  const reply=calls.length===1?'<think>internal</think>':'Here is my view.';
+  return Response.json({choices:[{message:{reasoning_content:'private',content:JSON.stringify({reply,corrected:'',feedback:''})}}],usage:{completion_tokens:22}});
+ }});
+ assert.equal((await (await fetch(base+'/api/health')).json()).ok,true);
+ for(const level of ['C1','C2']){
+  const r=await post({language:'en',level,text:'What do you think?',provider:'other',model:'untrusted'});
+  assert.equal(r.status,200);
+  const data=await r.json();assert.equal(data.reply,'Here is my view.');assert.equal(data.tokens,22);
+  assert.equal(data.tps,null);assert.equal(data.inferenceMs,null);
+ }
+ assert.equal(calls.length,3);
+ assert.equal(calls[0].response_format.json_schema.strict,true);
+ assert.equal(calls[0].reasoning_effort,'none');assert.equal(calls[0].model,'qwen3-8b');
+ assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+});
+
+test('TTS gateway validates input, restricts URLs and returns WAV only',async t=>{
+ const wav=Buffer.alloc(80);wav.write('RIFF');wav.write('WAVE',8);
+ let calls=0;
+ const {base,headers}=await fixture(t,{fetcher:async(url,opts)=>{
+   if(url.endsWith('/voices'))return Response.json({engine:'kokoro',voices:['af_heart']});
+   assert.equal(url,'http://127.0.0.1:8002/synthesize');
+   assert.equal(JSON.parse(opts.body).url,undefined);
+   calls++;return new Response(wav,{headers:{'Content-Type':'audio/wav'}});
+ }});
+ const post=input=>fetch(base+'/api/tts',{method:'POST',headers,body:JSON.stringify({text:'Hi',voice:'af_heart',...input})});
+ assert.deepEqual((await (await fetch(base+'/api/tts/voices')).json()).voices,['af_heart']);
+ for(const input of [{text:''},{text:'z'.repeat(601)},{voice:'bad'},{speed:2},{speed:'1'}])assert.equal((await post(input)).status,400);
+ const r=await post({url:'http://example.org'});
+ assert.equal(r.headers.get('content-type'),'audio/wav');assert.equal(calls,1);
+ assert.deepEqual(Buffer.from(await r.arrayBuffer()),wav);
+});

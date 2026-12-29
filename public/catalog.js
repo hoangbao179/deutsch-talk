@@ -1,7 +1,7 @@
 // Openings follow CEFR order. Only display material belongs here.
 {
   const languages = {de:'Deutsch',en:'English'};
-  const levels = ['A1','A2','B1','B2'];
+  const levels = ['A1','A2','B1','B2','C1','C2'];
   const scenarios = [
     ['free-talk','Trò chuyện tự do','Chọn chủ đề bạn thích.','Bạn đồng hành','Bạn đồng hành',
       ['Hallo! Wie geht es dir?', 'Wie war dein Tag?', 'Was hat dich heute überrascht?', 'Welches Thema beschäftigt dich zurzeit besonders?'],
@@ -30,6 +30,17 @@
     ['ausbildung-interview','Phỏng vấn Ausbildung','Chuẩn bị phỏng vấn du học nghề Đức.','Ứng viên','Nhà tuyển dụng',
       ['Welchen Beruf mögen Sie?', 'Wo möchten Sie Ihre Ausbildung machen?', 'Warum haben Sie diesen Ausbildungsberuf gewählt?', 'Wie wollen Sie die Anforderungen von Berufsschule und Betrieb miteinander vereinbaren?']]
   ].map(([id,name,description,user,ai,de,en]) => ({id,name,description,user,ai,de,en}));
+  const advanced = [
+    ['How has your perspective on success evolved?', 'Which widely held assumption deserves closer scrutiny, and why?'],
+    ['What aspect of your work do people often misunderstand?', 'Which experience has most profoundly reshaped your sense of identity?'],
+    ['How do your routines reflect your priorities?', 'To what extent do expectations about productivity shape your daily life?'],
+    ['Would you prefer a tasting menu tailored to your preferences?', 'How adventurous would you like us to be with the wine pairings?'],
+    ['How would you weigh durability against price?', 'Which compromises would you entertain for a more sustainable alternative?'],
+    ['What kind of cultural immersion appeals to you?', 'How might we reconcile your itinerary with the needs of local communities?'],
+    ['How have you handled conflicting stakeholder priorities?', 'When have you challenged an established practice despite considerable resistance?'],
+    ['Could we practise subtle differences in register?', 'How can I convey reservations without sounding dismissive?']
+  ];
+  scenarios.forEach((s,i)=>s.en?.push(...advanced[i]));
   globalThis.Lingua = {languages,levels,scenarios,
     opener: (scenario,language,level) => scenario[language][levels.indexOf(level)]};
 }

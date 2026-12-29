@@ -1,5 +1,5 @@
 'use strict';
-const ids = ['soundToggle','shell','openingLine','menu','collapse','shade','feed','welcome','badge','heading','scenarios','rate','rateLabel','defaultRate','model','stop','language','level','mic','permission','voice','voiceStatus','reloadVoices','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
+const ids = ['engine','engineField','previewVoice','soundToggle','shell','openingLine','menu','collapse','shade','feed','welcome','badge','heading','scenarios','rate','rateLabel','defaultRate','model','stop','language','level','mic','permission','voice','voiceStatus','reloadVoices','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
 const el = Object.fromEntries(ids.map(id => [id,document.getElementById(id)]));
 const measure = globalThis.TalkAudio.signalMetrics;
 const synth = window.speechSynthesis;
@@ -12,9 +12,11 @@ const key = 'lingua.preferences';
 function preferences() {
   let p;
   try { p = JSON.parse(localStorage.getItem(key)); } catch {}
-  const language = typeof p?.language === 'string' && Object.hasOwn(languages,p.language) ? p.language : 'de';
+  const language = typeof p?.language === 'string' && Object.hasOwn(languages,p.language) ? p.language : 'en';
   return {
-    language, level: levels.includes(p?.level) ? p.level : levels[0],
+    engine: p?.engine==='browser' ? 'browser' : 'kokoro',
+    kokoro: typeof p?.kokoro==='string' && /^[ab][fm]_[a-z]+$/.test(p.kokoro) ? p.kokoro : 'af_heart',
+    language, level: levels.includes(p?.level) && opener(scenarios[0],language,p.level) ? p.level : levels[0],
     scenario: scenarios.find(s => s.id === p?.scenario && s[language])?.id ?? scenarios[0].id,
     rate: typeof p?.rate === 'number' && p.rate >= .5 && p.rate <= 1.5 ? p.rate : null,
     autoplay: typeof p?.autoplay === 'boolean' ? p.autoplay : true,
@@ -24,7 +26,7 @@ function preferences() {
 }
 const prefs = preferences();
 function save() { try { localStorage.setItem(key,JSON.stringify(prefs)); } catch {} }
-const speed = level => prefs.rate ?? (level === 'A1' ? .85 : .95);
+const speed = (level,language=prefs.language) => prefs.rate ?? (language === 'en' ? 1 : level === 'A1' ? .85 : .95);
 function showRate() {
   el.rate.value = speed(prefs.level);
   el.rateLabel.textContent = el.rate.value+'×';
@@ -90,13 +92,20 @@ function sidebar() {
 }
 function init() {
   for (const [lang,name] of Object.entries(languages)) el.language.add(new Option(name,lang));
-  for (const level of levels) el.level.add(new Option(level,level));
+  function refreshLevels() {
+    el.level.replaceChildren();
+    for (const level of levels) if (opener(scenarios[0],prefs.language,level)) el.level.add(new Option(level,level));
+    if (!opener(scenarios[0],prefs.language,prefs.level)) prefs.level='B2';
+    el.level.value=prefs.level;
+  }
+  refreshLevels();
   el.language.value = prefs.language;
   el.level.value = prefs.level;
   el.autoplay.checked = prefs.autoplay;
   el.language.onchange = el.level.onchange = () => {
     prefs.language = el.language.value;
     prefs.level = el.level.value;
+    refreshLevels();
     if (!scenarios.find(s => s.id === prefs.scenario)[prefs.language]) prefs.scenario = scenarios[0].id;
     save(); begin(); refreshVoices();
 
@@ -111,7 +120,17 @@ function init() {
   };
   el.shade.onclick = () => drawer(false);
   document.addEventListener('keydown',e => { if (e.key === 'Escape') { drawer(false); settings(false); } });
-  el.voice.onchange = () => { prefs.voices[prefs.language] = el.voice.value; save(); };
+  el.engine.onchange = () => { prefs.engine = el.engine.value; save(); refreshVoices(); };
+  el.voice.onchange = () => {
+    if (useKokoro(prefs.language)) prefs.kokoro = el.voice.value;
+    else prefs.voices[prefs.language] = el.voice.value;
+    save();
+  };
+  el.previewVoice.onclick = () => {
+    const {language,level} = prefs;
+    return playAI({language,level,conversation,ttsError:el.voiceStatus,
+      text:language==='en'?'What would you like to talk about today?':'Worüber möchtest du heute sprechen?'},operation);
+  };
   el.rate.oninput = () => { prefs.rate = Number(el.rate.value); save(); showRate(); };
   el.defaultRate.onclick = () => { prefs.rate = null; save(); showRate(); };
   function syncSound() {
@@ -133,6 +152,7 @@ function report() {
       if (Number.isFinite(value)) lines.push(label+' '+name+' '+value+' '+unit);
     }
   }
+  if (Number.isFinite(timing.synthesis)) lines.push('Kokoro client '+timing.synthesis+' ms');
   if (Number.isFinite(timing.toSpeech)) lines.push('Dừng thu → TTS '+timing.toSpeech+' ms');
   el.metrics.textContent = lines.join('\n') || 'Chưa có số liệu';
 }
@@ -141,7 +161,7 @@ function status(text) { el.status.textContent = text; }
 function setState(next, message) { state = next; if (message !== undefined) status(message); controls(); }
 function controls() {
   const locked = opening || !!capture || finalizing || working();
-  for (const name of ['language','level','mic','permission','micProcessing','reset']) el[name].disabled = locked || state === 'SPEAKING';
+  for (const name of ['engine','voice','rate','defaultRate','previewVoice','language','level','mic','permission','micProcessing','reset']) el[name].disabled = locked || state === 'SPEAKING';
   for (const button of el.scenarios.children) button.disabled = locked || state === 'SPEAKING';
   el.stop.hidden = !locked && state !== 'SPEAKING';
   el.soundToggle.hidden = !el.stop.hidden;
@@ -368,12 +388,86 @@ function voiceProblem(language) {
   if (!all.length) return 'Trình duyệt chưa cung cấp giọng đọc nào. Nhấn Làm mới giọng đọc; nếu vẫn trống, kiểm tra giọng đọc của hệ điều hành/trình duyệt hoặc dùng Firefox đang đọc được.';
   return 'Có '+all.length+' giọng nhưng chưa có '+name+'. Hãy kiểm tra giọng '+name+' trong hệ điều hành/trình duyệt rồi làm mới.';
 }
+let kokoroVoices = [];
+const useKokoro = language => language === 'en' && prefs.engine !== 'browser' && kokoroVoices.length > 0;
+const localVoice = () => kokoroVoices.includes(prefs.kokoro) ? prefs.kokoro : kokoroVoices[0];
+
+async function discoverVoices() {
+  try {
+    const response = await fetch('/api/tts/voices',{signal:AbortSignal.timeout(3000)});
+    const data = await response.json();
+    kokoroVoices = Array.isArray(data.voices) ? data.voices.filter(v=>typeof v==='string' && /^[ab][fm]_[a-z]+$/.test(v)) : [];
+  } catch { kokoroVoices = []; }
+  refreshVoices();
+}
+
+function playLocal(reply,current,ended) {
+  const controller = new AbortController();
+  return new Promise(resolve=>{
+    let player, url, playing = false;
+    const task = {resolve:()=>finish(false)};
+    speech = task;
+    function finish(ok) {
+      if (task.done) return;
+      task.done = true;
+      clearTimeout(task.timer);
+      controller.abort();
+      if (player) {
+        player.onplaying = player.onended = player.onerror = null;
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
+      }
+      if (url) URL.revokeObjectURL(url);
+      if (speech === task) speech = null;
+      resolve(ok || playing);
+    }
+    task.timer = setTimeout(()=>finish(false),15000);
+    const started = performance.now();
+    fetch('/api/tts',{method:'POST',headers:{'X-Demo-Request':'1','Content-Type':'application/json'},
+      body:JSON.stringify({voice:localVoice(),speed:speed(reply.level,'en'),text:reply.text}),signal:controller.signal})
+      .then(async response=>{
+        if (!response.ok) throw Error('TTS HTTP '+response.status);
+        const blob = await response.blob();
+        if (task.done || !current()) return finish(false);
+        timing.synthesis = Math.round(performance.now()-started);
+        report();
+        url = URL.createObjectURL(blob);
+        player = new Audio(url);
+        player.onplaying = ()=>{
+          if (!current()) return finish(false);
+          playing = true;
+          clearTimeout(task.timer);
+          task.timer = setTimeout(()=>finish(false),180000);
+          if (ended != null) { timing.toSpeech = Math.round(performance.now()-ended); report(); }
+          setState('SPEAKING','AI đang nói…');
+        };
+        player.onended = ()=>finish(true);
+        player.onerror = ()=>finish(false);
+        return player.play();
+      }).catch(()=>finish(false));
+  });
+}
 function refreshVoices() {
+  el.engineField.hidden = prefs.language !== 'en';
+  el.engine.value = prefs.language === 'en' ? prefs.engine : 'browser';
+  el.voiceStatus.hidden = false;
+  if (useKokoro(prefs.language)) {
+    el.voice.replaceChildren();
+    for (const id of kokoroVoices) {
+      const name = id.slice(3);
+      el.voice.add(new Option(name[0].toUpperCase()+name.slice(1)+' · '+(id[0]==='a'?'US':'UK')+' · '+(id[1]==='f'?'Nữ':'Nam'),id));
+    }
+    el.voice.value = localVoice();
+    el.voiceStatus.textContent = 'Kokoro Local · CPU';
+    return;
+  }
   const selected = prefs.voices[el.language.value];
   voices = matchingVoices(el.language.value);
   diagnostics.tts = {supported:!!synth,language:el.language.value,available:synth?.getVoices().map(voice => ({name:voice.name,lang:voice.lang,local:voice.localService})) || []}; renderDebug();
   el.voice.replaceChildren();
   el.voiceStatus.textContent = voices.length ? 'Có '+voices.length+' giọng phù hợp.' : voiceProblem(el.language.value);
+  if (prefs.language==='en' && prefs.engine==='kokoro') el.voiceStatus.textContent = 'Kokoro chưa sẵn sàng. Dùng Browser Voice. '+el.voiceStatus.textContent;
   if (!voices.length) { el.voice.add(new Option('Chưa có giọng phù hợp','')); return; }
   for (const voice of voices) el.voice.add(new Option(voice.name+' ('+voice.lang+')'+(voice.localService?' · local':''),voice.voiceURI));
   el.voice.value = voices.some(voice => voice.voiceURI === selected) ? selected : (voices.find(voice => voice.localService) || voices[0]).voiceURI;
@@ -422,6 +516,14 @@ async function playAI(reply, op, ended) {
   if (opening || capture || finalizing || working() || reply.conversation !== conversation) return false;
   stopSpeech(); pauseAudio();
   const epoch = speechEpoch, current = () => epoch === speechEpoch && op === operation && reply.conversation === conversation;
+  if (useKokoro(reply.language)) {
+    if (reply.ttsError !== el.voiceStatus) reply.ttsError.hidden = true;
+    setState('SPEAKING','Đang tạo giọng đọc…');
+    const ok = await playLocal(reply,current,ended);
+    if (!current()) return false;
+    if (ok) { setState('IDLE',''); return true; }
+    status('Kokoro không khả dụng, đang thử giọng trình duyệt.');
+  }
   if (!matchingVoices(reply.language).length) {
     setState('SPEAKING','Đang tải giọng đọc…');
     await loadVoices(reply.language,current);
@@ -430,7 +532,7 @@ async function playAI(reply, op, ended) {
   const available = matchingVoices(reply.language);
   const voice = available.find(voice => voice.voiceURI === prefs.voices[reply.language]) || available.find(voice => voice.localService) || available[0];
   if (!voice) { reply.ttsError.hidden = false; reply.ttsError.textContent = voiceProblem(reply.language); setState('IDLE','Chưa có voice phù hợp. Xem Cài đặt → Giọng đọc.'); return false; }
-  reply.ttsError.hidden = true; setState('SPEAKING','AI đang nói…');
+  if (reply.ttsError !== el.voiceStatus) reply.ttsError.hidden = true; setState('SPEAKING','AI đang nói…');
   return new Promise(resolve => {
     const utterance = new SpeechSynthesisUtterance(reply.text), current = {resolve,utterance}, started = performance.now(); speech = current;
     const finish = (ok,message) => {
@@ -440,7 +542,7 @@ async function playAI(reply, op, ended) {
       if (op === operation) setState('IDLE','');
       resolve(ok);
     };
-    utterance.voice = voice; utterance.lang = voice.lang; utterance.rate = speed(reply.level);
+    utterance.voice = voice; utterance.lang = voice.lang; utterance.rate = speed(reply.level,reply.language);
     current.timer = setTimeout(() => finish(false,'TTS chưa phát. Nhấn Nghe lại AI để thử lại.'),5000);
     utterance.onstart = () => { if (speech === current) { clearTimeout(current.timer); if (ended != null) { timing.toSpeech = Math.round(performance.now()-ended); report(); } diagnostics.ttsStartMs = Math.round(performance.now()-started); renderDebug(); current.endTimer = setTimeout(() => finish(false,'TTS chưa báo kết thúc.'),60000); } };
     utterance.onend = () => finish(true);
@@ -499,7 +601,7 @@ el.permission.onclick = async () => {
   finally { if (token === ticket) { opening = false; controls(); } }
 };
 el.debug.onchange = () => { el.debugPanel.hidden = !el.debug.checked; renderDebug(); };
-el.reloadVoices.onclick = async () => { el.reloadVoices.disabled = true; try { await loadVoices(); } finally { el.reloadVoices.disabled = false; } };
+el.reloadVoices.onclick = async () => { el.reloadVoices.disabled = true; try { await discoverVoices(); if (!useKokoro(prefs.language)) await loadVoices(); } finally { el.reloadVoices.disabled = false; } };
 function devicesChanged() { void listMics().catch(() => {}); }
 navigator.mediaDevices?.addEventListener('devicechange',devicesChanged);
 synth?.addEventListener('voiceschanged',refreshVoices);
@@ -515,5 +617,5 @@ async function health() {
   try { const response = await fetch('/api/health',{signal:AbortSignal.timeout(5000)}), data = await response.json(); el.model.textContent = data.modelName ? 'Model · '+data.modelName : ''; el.connection.setAttribute('data-ready',String(!!data.ok)); el.connection.textContent = data.ok ? 'AI sẵn sàng' : 'AI chưa sẵn sàng'; }
   catch { el.connection.setAttribute('data-ready','false'); el.connection.textContent = 'Không kết nối được AI Local'; }
 }
-init(); void loadVoices(); status(''); setState('IDLE');
+init(); void discoverVoices(); void loadVoices(); status(''); setState('IDLE');
 void health(); setInterval(health,30000);

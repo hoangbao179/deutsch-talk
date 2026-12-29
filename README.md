@@ -1,6 +1,6 @@
-# Lingua Talk V2
+# Lingua Talk V2.1
 
-Ứng dụng luyện hội thoại tiếng Đức hoặc tiếng Anh theo lượt: microphone → faster-whisper Small CPU INT8 → Qwen3 4B qua Ollama/GPU → SpeechSynthesis theo ngôn ngữ đã chọn. Frontend HTML/CSS/JavaScript, backend Node.js, không database và không cần npm install.
+Ứng dụng luyện hội thoại tiếng Đức hoặc tiếng Anh theo lượt: microphone → faster-whisper Small CPU INT8 → Qwen3 qua Ollama hoặc LM Studio → Kokoro CPU hoặc SpeechSynthesis theo ngôn ngữ đã chọn. Frontend HTML/CSS/JavaScript, backend Node.js, không database và không cần npm install.
 
 Giáo viên có thể giao bài cho AI đóng vai học sinh. Học viên có thể luyện nói theo tình huống, xem gợi ý ngữ pháp tiếng Việt và tập phỏng vấn du học nghề Đức.
 
@@ -12,18 +12,18 @@ Trong VS Code, mở thư mục dự án rồi mở Terminal. Lần đầu chạy
 npm run dev
 ```
 
-Lệnh này tự khởi động Ollama nếu chưa chạy, Whisper và web, rồi mở trình duyệt tại http://localhost:31789. Không cần mở Ollama thủ công. Các dịch vụ chạy nền; dùng `npm run stop` để dừng, `npm run health` để kiểm tra. `npm start` chỉ chạy web Node.js, dành cho trường hợp đã tự khởi động các dịch vụ AI.
+Lệnh này khởi động provider đã chọn, Whisper, Kokoro nếu có và web, rồi mở trình duyệt tại http://localhost:31789.  Các dịch vụ chạy nền; dùng `npm run stop` để dừng, `npm run health` để kiểm tra. `npm start` chỉ chạy web Node.js, dành cho trường hợp đã tự khởi động các dịch vụ AI.
 
 Cần Node.js 22+, Git và PowerShell. `setup.ps1` có thể cài Python 3.11/Ollama bằng WinGet nếu thiếu; không thay đổi driver, firewall hay BIOS. Nguồn chính thức: [Python](https://www.python.org/downloads/release/python-3119/), [Ollama](https://ollama.com/download/windows), [ngrok](https://ngrok.com/download/windows).
 
 ```powershell
-git clone -b feature/lingua-talk-v2 https://github.com/hoangbao179/deutsch-talk.git
+git clone -b feature/local-ai-performance https://github.com/hoangbao179/deutsch-talk.git
 cd deutsch-talk
 .\scripts\setup.ps1
 .\scripts\start.ps1
 ```
 
-Lần đầu tải Qwen3 4B (~2,5 GB) và faster-whisper Small. Cần ít nhất 8 GB ổ trống, Internet cho cài đặt/tải model. Setup có thể chạy lại; model và venv đã có được tái sử dụng. Nếu Windows chặn script, chạy bằng PowerShell với `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1` (chỉ áp dụng cho process đó), tương tự với start.
+Với ECO, lần đầu tải Qwen3 4B (~2,5 GB) và faster-whisper Small. Cần ít nhất 8 GB ổ trống, Internet cho cài đặt/tải model. Setup có thể chạy lại; model và venv đã có được tái sử dụng. Nếu Windows chặn script, chạy bằng PowerShell với `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1` (chỉ áp dụng cho process đó), tương tự với start.
 
 Mở [http://localhost:31789](http://localhost:31789), không cần đăng nhập. Giữ `.env` ở local, không đưa lên Git. Cấu hình có sẵn được giữ nguyên. Start nạp model/warm-up trước khi báo sẵn sàng; không mở ngrok.
 
@@ -49,9 +49,38 @@ Meter và recorder độc lập: nếu AudioContext suspended hoặc meter lỗi
 
 Nếu nghe im lặng: xem mic thực dùng, track enabled/muted/readyState, PCM RMS/peak/channel. Nếu PCM hoàn toàn 0, kiểm tra đúng input / mute / mức input thiết bị. Nếu PCM có tín hiệu nhưng loa im lặng, kiểm tra tab mute / loa / tai nghe / volume hệ điều hành. Thử so sánh xử lý âm thanh tắt/bật. Localhost và ngrok có quyền và device IDs riêng theo origin; không coi việc ID khác nhau giữa hai origin là lỗi capture.
 
+## Cấu hình V2.1 trên Windows
+
+Giữ nguyên `.env` cũ để dùng Ollama. Nếu muốn dùng cấu hình chuẩn, đặt một dòng `AI_PROFILE=ECO` hoặc `AI_PROFILE=BALANCED` trong `.env`. Có thể chọn tạm trong PowerShell với `$env:AI_PROFILE="BALANCED"` hoặc `$env:AI_PROFILE="ECO"`. Chạy `npm run stop` trước khi đổi, sau đó `npm run setup` khi cần chuẩn bị tài nguyên lần đầu và `npm run dev` để khởi động.
+
+| Profile | Provider | Context | TTL khi rảnh | Tiếng Anh |
+| --- | --- | ---: | ---: | --- |
+| ECO (khuyến nghị) | Ollama qwen3:4b | 2048 | 60 giây | Kokoro CPU nếu có |
+| BALANCED | LM Studio qwen3-8b Q4_K_M | 3072 | 300 giây | Kokoro CPU |
+
+Để `AI_PROFILE=` trống nếu muốn đặt riêng `LLM_PROVIDER=ollama` hoặc `LLM_PROVIDER=lmstudio`, model và giới hạn token. Context tối đa 4096. Cả hai dùng JSON schema, tối đa một lượt AI đang xử lý và cùng thời hạn cho lần thử lại. Giá trị chưa đo được để trống. LM Studio qua OpenAI-compatible không nhất thiết trả thời gian sinh token.
+
+BALANCED cần LM Studio với CLI `lms` và runtime CUDA cho GGUF. Setup kiểm tra `lms ls --json` trước khi tải đúng `lmstudio-community/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf`. Launcher gọi `lms server start --bind 127.0.0.1` nếu API chưa chạy. Không bật chia sẻ mạng. Server nạp phiên có tên riêng, một luồng sinh, tự nạp lại khi có câu hỏi sau TTL. `npm start` chỉ chạy web với provider đã chuẩn bị thủ công, không quản lý phiên LM Studio.
+
+**Tạm nghỉ để chơi game** — chạy `npm run ai:release`. Tab và bản thu trong RAM được giữ. Lượt tiếp theo có thể chậm do nạp lại model. Lệnh chỉ nhả alias LM Studio của dự án hoặc model trên Ollama do launcher này khởi động và đối chiếu PID. Khi dùng daemon Ollama có sẵn, hãy để TTL xử lý. Không dùng lệnh unload tất cả. LM Studio và API dùng chung có thể tiếp tục chạy.
+
+### Giọng đọc
+
+English là mặc định khi chưa có tùy chọn. Cài đặt → Voice Engine cho phép chọn Kokoro Local hoặc Browser Voice, nghe thử, điều chỉnh tốc độ và lưu lựa chọn. Deutsch vẫn dùng SpeechSynthesis. Khi Kokoro không sẵn sàng, trình duyệt tìm giọng phù hợp. Giọng browser có thể là dịch vụ online của hệ điều hành.
+
+`npm run setup` cài [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx) dùng trọng số chuyển đổi từ [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), gói voice và Python riêng ở `.runtime/tts-env`. Có thể chạy riêng `powershell -ExecutionPolicy Bypass -File scripts/tts-setup.ps1`. Không tải lại lúc dev. TTS chạy loopback 8002, CPU hai luồng, một lượt mỗi lần. Gateway `GET /api/tts/voices` và `POST /api/tts` nhận text tối đa 600 ký tự, voice hợp lệ và speed 0.5–1.5. POST có cùng header với chat. Audio WAV được tạo trong RAM. Hết hạn chờ không ngắt cưỡng bức tác vụ ONNX đang chạy.
+
+Khi TTS hoạt động, chạy `node --env-file=.env scripts/samples.mjs` để tạo sáu WAV có cùng câu mẫu trong `.runtime/voice-samples/`. Mẫu gồm af_heart, af_bella, af_nicole, am_michael, bf_emma và bm_george.
+
+### Đo độ trễ
+
+[Xem kết quả V2.1 và phương pháp đo](BENCHMARK-V2.1.md).
+
+Chạy `npm run benchmark` sau warm-up để đo 10 câu cố định, tám câu tiếng Anh qua Kokoro và hai lượt Đức. Nếu có fixture `.runtime/english-test.wav`, đo thêm ba lượt STT → chat → TTS. Kết quả trong `.runtime/<provider>-<engine>.json`. Dùng `npm run benchmark -- browser` để bỏ bước Kokoro. Đặt `PLAYWRIGHT_PATH` thành đường dẫn tuyệt đối tới module Playwright đã cài để đo đến sự kiện phát bằng Chrome headless và giọng local. CLI thuần Node không phát loa, các cột playback không có mẫu sẽ là null. Trình duyệt đo sự kiện `playing` hoặc `onstart` ở Developer Settings. Mỗi cấu hình nên chạy riêng, đợi 60 giây giữa các bộ test để tránh giới hạn POST. Benchmark hàng đợi cũ vẫn ở `scripts/benchmark.ps1`.
+
 ## Chọn bài luyện
 
-Mở thanh bên, chọn Deutsch hoặc English, trình độ A1, A2, B1 hoặc B2 rồi chọn tình huống. Trên điện thoại, dùng nút góc trên bên trái. Nhấn **Nghe câu mở đầu** để nghe trước khi trả lời. Không cần gọi model cho bước này.
+Mở thanh bên, chọn Deutsch hoặc English, trình độ A1–B2 cho Deutsch hoặc A1–C2 cho English rồi chọn tình huống. Trên điện thoại, dùng nút góc trên bên trái. Nhấn **Nghe câu mở đầu** để nghe trước khi trả lời. Không cần gọi model cho bước này.
 
 | ID | Tình huống | Vai của AI |
 | --- | --- | --- |
@@ -67,7 +96,7 @@ Mở thanh bên, chọn Deutsch hoặc English, trình độ A1, A2, B1 hoặc B
 
 Đổi ngôn ngữ, trình độ hoặc tình huống bắt đầu ngữ cảnh mới, kể cả khi quay lại lựa chọn cũ. Các bản thu và phản hồi trước vẫn nghe lại được. Thử lại dùng cấu hình và lịch sử ở đầu lượt gốc. Nếu đã sang lượt hoặc ngữ cảnh khác, kết quả thử lại được ghi nhãn riêng và không nhập vào lịch sử hiện tại. Khi đang thu, xử lý hoặc đọc, hãy nhấn nút dừng trước khi đổi bài. **Xóa hội thoại và các bản thu** giải phóng Blob URL và đưa bạn về câu mở đầu.
 
-Trình duyệt lưu ngôn ngữ, trình độ, tình huống, giọng theo ngôn ngữ, tốc độ, tự phát và trạng thái thu gọn thanh bên trong `lingua.preferences`. Không lưu nội dung hội thoại hoặc âm thanh vào localStorage. Ưu tiên giọng local, sau đó de-DE hoặc en-US/en-GB. Tốc độ mặc định là 0.85× với A1 và 0.95× với các mức khác. Kéo thanh 0.5–1.5× hoặc chọn **Dùng tốc độ theo trình độ** để khôi phục.
+Trình duyệt lưu ngôn ngữ, trình độ, tình huống, giọng theo ngôn ngữ, tốc độ, tự phát và trạng thái thu gọn thanh bên trong `lingua.preferences`. Không lưu nội dung hội thoại hoặc âm thanh vào localStorage. Ưu tiên giọng local, sau đó de-DE hoặc en-US/en-GB. Tốc độ mặc định là 1.0× với English, 0.85× với Deutsch A1 và 0.95× với các mức Deutsch khác. Kéo thanh 0.5–1.5× hoặc chọn **Dùng tốc độ theo trình độ** để khôi phục.
 
 ### API
 
@@ -79,7 +108,7 @@ Trình duyệt lưu ngôn ngữ, trình độ, tình huống, giọng theo ngôn
 
 Mặc định `de` và `free-talk` nếu bỏ qua hai trường tương ứng. Client chỉ gửi các cặp `{user, ai}` thuộc bài hiện tại. Server không lưu phiên. `public/catalog.js` chứa dữ liệu hiển thị chung. `prompts.mjs` chọn câu mở đầu, vai và hướng dẫn CEFR ở server. Teacher Mode trả về chuỗi rỗng cho `corrected` và `feedback`. STT vẫn gửi audio thô đến `POST /api/transcribe?language=en` hoặc `?language=de`.
 
-**Developer Settings** hiển thị số đo khi có dữ liệu. Client tính từ lúc gửi đến khi đọc xong JSON. Server tính từ lúc ra khỏi hàng đợi, gồm cả nhận dữ liệu và gọi dịch vụ. Queue được đo riêng. Inference của STT đo thời gian transcribe sau giải mã, LLM dùng thời gian sinh token của Ollama ở lần cuối. Dừng thu → TTS chỉ xuất hiện khi phát tự động báo `onstart`, không tính nghe lại.
+**Developer Settings** hiển thị số đo khi có dữ liệu. Client tính từ lúc gửi đến khi đọc xong JSON. Server tính từ lúc ra khỏi hàng đợi, gồm cả nhận dữ liệu và gọi dịch vụ. Queue được đo riêng. Inference của STT đo thời gian transcribe sau giải mã, LLM dùng thời gian sinh token của Ollama ở lần cuối. Dừng thu → TTS chỉ xuất hiện khi phát tự động báo `onstart` hoặc `playing`, không tính nghe lại.
 
 ## Nói chuyện với AI
 
@@ -87,7 +116,7 @@ Mở [Lingua Talk local](http://localhost:31789), hoặc dùng link ngrok đang 
 
 1. Nhấn **microphone lớn** lần đầu và nói.
 2. Nhấn **microphone lớn** lần nữa để kết thúc. Audio player xuất hiện ngay trong bubble của bạn; nhấn Play để nghe bản thu.
-3. Whisper tự nhận diện và đặt transcript dưới player; Qwen trả lời rồi SpeechSynthesis phát giọng AI. Hệ thống chờ bạn nhấn mic cho lượt kế tiếp.
+3. Whisper tự nhận diện và đặt transcript dưới player; Qwen trả lời rồi engine đã chọn phát giọng AI. Hệ thống chờ bạn nhấn mic cho lượt kế tiếp.
 
 Auto Conversation, VAD và phát hiện khoảng lặng đã tắt trong luồng chính. Giới hạn an toàn mỗi bản thu là 25 giây. Không cần bấm gửi Whisper hoặc transcript. Dòng nhỏ dưới mic nhắc **Nhấn lại để dừng nói** khi đang thu. **Nhập text** mở ô nhập dự phòng; Cài đặt có **Hủy xử lý hiện tại · giữ bản thu** nếu cần hủy request hoặc dừng giọng AI.
 
@@ -143,6 +172,7 @@ Trên Windows, chạy `npm run health` sau khi khởi động rồi thử các b
 ```powershell
 npm run check
 npm test
+.\.runtime\tts-env\Scripts\python.exe test/tts_test.py
 .\.venv\Scripts\python.exe -m py_compile stt.py
 .\.venv\Scripts\python.exe test/stt_test.py
 .\.venv\Scripts\python.exe test/audio_pipeline.py
@@ -172,7 +202,7 @@ Script kiểm tra health và ngrok config rồi chỉ tunnel web; nhấn Ctrl+C 
 
 Dành cho demo nhóm nhỏ. Audio upload tối đa 3 MiB, client thu tối đa 25 giây, decoder dừng ở 30 giây. Giới hạn queue/rate dùng chung giữa người thử, không phải quota từng người. Timeout hủy HTTP tới upstream; inference native Whisper đã bắt đầu có thể tiếp tục tới khi hoàn tất. Lịch sử chỉ ở RAM/tab, không có tài khoản cá nhân hay lưu hội thoại.
 
-Prompt và schema giảm lỗi nhưng không bảo đảm AI luôn sửa đúng, không bị prompt injection hay dùng ngữ pháp Đức hoàn hảo. Không dùng như chấm thi tự động. Số đo mẫu ngắn không chứng minh phục vụ 100–200 người. Đánh giá nhận tiếng Đức giọng Việt cần audio thực tế và người đánh giá. Piper local có thể được cân nhắc sau nếu SpeechSynthesis không ổn định.
+Prompt và schema giảm lỗi nhưng không bảo đảm AI luôn sửa đúng, không bị prompt injection hay dùng ngữ pháp Đức hoàn hảo. Không dùng như chấm thi tự động. Số đo mẫu ngắn không chứng minh phục vụ 100–200 người. Đánh giá nhận tiếng Đức giọng Việt cần audio thực tế và người đánh giá.
 
 `stop.ps1` dừng cả tunnel do project khởi động.
 

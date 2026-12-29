@@ -13,6 +13,8 @@
     "health": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/health.ps1",
     "start": "node --env-file=.env server.mjs",
     "test": "node --test",
-    "check": "node --check server.mjs && node --check prompts.mjs && node --check public/catalog.js && node --check public/app.js && node --check scripts/warmup.mjs && node --check scripts/integration.mjs && node --check scripts/benchmark.mjs && node --check public/audio-core.js && node --check public/pcm-worklet.js && node --check public/mic-check.js"
+    "benchmark": "node --env-file=.env scripts/latency.mjs",
+    "ai:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1",
+    "check": "node --check providers.mjs && node --check scripts/latency.mjs && node --check scripts/playback.mjs && node --check scripts/samples.mjs && node --check scripts/release.mjs && node --check server.mjs && node --check prompts.mjs && node --check public/catalog.js && node --check public/app.js && node --check scripts/warmup.mjs && node --check scripts/integration.mjs && node --check scripts/benchmark.mjs && node --check public/audio-core.js && node --check public/pcm-worklet.js && node --check public/mic-check.js"
   }
 }

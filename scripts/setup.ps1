@@ -25,18 +25,31 @@ $python = Ensure-Tool python "$env:LOCALAPPDATA\Programs\Python\Python311\python
 if (!(Test-Path .venv/Scripts/python.exe)) { & $python -m venv .venv; if ($LASTEXITCODE) { throw 'Không tạo được venv.' } }
 & ./.venv/Scripts/python.exe -m pip install -r requirements.txt
 if ($LASTEXITCODE) { throw 'pip install thất bại.' }
-$ollama = Ensure-Tool ollama "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" Ollama.Ollama
-if (!(Probe "$($config.OLLAMA_URL)/api/tags")) {
-    Assert-Free 11434
-    $env:OLLAMA_HOST = '127.0.0.1:11434'
-    Start-Owned ollama $ollama 'serve'
-    $null = Wait-Ready "$($config.OLLAMA_URL)/api/tags"
+if ($config.LLM_PROVIDER -eq 'lmstudio') {
+    $lms = Find-Tool lms "$HOME/.lmstudio/bin/lms.exe"
+    if (!$SkipModels -and !(((& $lms ls --json) | ConvertFrom-Json).path -contains 'lmstudio-community/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf')) {
+        if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($HOME)).AvailableFreeSpace -lt 6GB) { throw 'Need 6 GiB free on the model drive.' }
+        & $lms get 'https://huggingface.co/lmstudio-community/Qwen3-8B-GGUF@Q4_K_M' --gguf -y
+        if ($LASTEXITCODE) { throw 'Qwen3 download failed.' }
+    }
+} else {
+    $ollama = Ensure-Tool ollama "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" Ollama.Ollama
+    if (!(Probe "$($config.OLLAMA_URL)/api/tags")) {
+        Assert-Free 11434
+        $env:OLLAMA_HOST = '127.0.0.1:11434'
+        Start-Owned ollama $ollama 'serve'
+        $null = Wait-Ready "$($config.OLLAMA_URL)/api/tags"
+    }
+    if (!$SkipModels) {
+        $models = Probe "$($config.OLLAMA_URL)/api/tags"
+        if ($config.OLLAMA_MODEL -notin @($models.models.name)) { & $ollama pull $config.OLLAMA_MODEL; if ($LASTEXITCODE) { throw 'Không tải được Qwen.' } }
+    }
 }
 if (!$SkipModels) {
-    $models = Probe "$($config.OLLAMA_URL)/api/tags"
-    if ($config.OLLAMA_MODEL -notin @($models.models.name)) { & $ollama pull $config.OLLAMA_MODEL; if ($LASTEXITCODE) { throw 'Không tải được Qwen.' } }
+    try { & "$PSScriptRoot/tts-setup.ps1" -Python $python } catch { Write-Warning "Browser Voice fallback: $_" }
     $env:WHISPER_MODEL = $config.WHISPER_MODEL
-    & ./.venv/Scripts/python.exe -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ.get("WHISPER_MODEL", "small"), device="cpu", compute_type="int8")'
+    # Reuse the exact model selection and CPU settings of the STT service.
+    & ./.venv/Scripts/python.exe -c 'import stt'
     if ($LASTEXITCODE) { throw 'Không tải hoặc nạp được Whisper.' }
 }
 Write-Host 'Setup hoàn tất. Chạy .\scripts\start.ps1'
