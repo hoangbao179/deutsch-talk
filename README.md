@@ -1,4 +1,4 @@
-# Lingua Talk V2.2.5
+# Lingua Talk V2.2.6
 
 [Hướng dẫn V2.2](GUIDE-V2.2.md) · Tin nhắn thoại, nghe đối chiếu, Smart Voice và luyện rảnh tay.
 
@@ -53,7 +53,7 @@ Nếu nghe im lặng: xem mic thực dùng, track enabled/muted/readyState, PCM 
 
 ## Cấu hình V2.2 trên Windows
 
-Máy triển khai V2.2.5 dùng `AI_PROFILE=BALANCED` trong `.env` local. Biến `AI_PROFILE` của PowerShell có ưu tiên cao hơn khi chạy `npm run dev`. Profile ghi đè provider, model, context và TTL riêng lẻ. Developer Settings hiển thị cấu hình đang dùng và trạng thái nạp của model LM Studio được quản lý. Nếu muốn dùng cấu hình chuẩn, đặt một dòng `AI_PROFILE=ECO` hoặc `AI_PROFILE=BALANCED` trong `.env`. Có thể chọn tạm trong PowerShell với `$env:AI_PROFILE="BALANCED"` hoặc `$env:AI_PROFILE="ECO"`. Chạy `npm run stop` trước khi đổi, sau đó `npm run setup` khi cần chuẩn bị tài nguyên lần đầu và `npm run dev` để khởi động.
+Máy triển khai V2.2.6 dùng `AI_PROFILE=BALANCED` trong `.env` local. Biến `AI_PROFILE` của PowerShell có ưu tiên cao hơn khi chạy `npm run dev`. Profile ghi đè provider, model, context và TTL riêng lẻ. Developer Settings hiển thị cấu hình đang dùng và trạng thái nạp của model LM Studio được quản lý. Nếu muốn dùng cấu hình chuẩn, đặt một dòng `AI_PROFILE=ECO` hoặc `AI_PROFILE=BALANCED` trong `.env`. Có thể chọn tạm trong PowerShell với `$env:AI_PROFILE="BALANCED"` hoặc `$env:AI_PROFILE="ECO"`. Chạy `npm run stop` trước khi đổi, sau đó `npm run setup` khi cần chuẩn bị tài nguyên lần đầu và `npm run dev` để khởi động.
 
 | Profile | Provider | Context | TTL khi rảnh | Tiếng Anh |
 | --- | --- | ---: | ---: | --- |

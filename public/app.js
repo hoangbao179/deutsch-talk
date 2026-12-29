@@ -228,6 +228,11 @@ function createTurn(blob, session) {
   turn.wait=session.userSent?null:session.wait;turn.review=session.review;
   if(session.handsFree)turn.metadata.durationMs=Math.round(session.used/16);
   turn.vad=session.gate;
+  turn.captureStarted=session.started;
+  if(session.trim){
+    turn.metadata.trim=session.trim;
+    turn.metadata.durationMs=session.trim.afterMs;
+  }
   if(session.expired){
     const notice=document.createElement('small');notice.textContent='Đã đủ '+session.limit/1000+' giây. Bản thu đã kết thúc.';box.append(notice);
   }
@@ -242,19 +247,36 @@ function cleanupCapture(session) {
   session.closed = true; clearTimeout(session.timer); clearTimeout(session.clock); cancelAnimationFrame(session.frame);
   session.analyze=null;session.pre=session.pcm=null;
   session.source?.disconnect(); session.analyser?.disconnect();
-  for (const track of session.stream.getTracks()) { track.onended = track.onmute = track.onunmute = null; track.stop(); }
+  for (const track of session.stream.getTracks()) { track.onended = track.onmute = track.onunmute = null; if(track.readyState!=='ended')track.stop(); }
   if (session.context && session.context.state !== 'closed') void session.context.close().catch(() => {});
   session.recorder.ondataavailable = session.recorder.onstop = session.recorder.onerror = null;
   if (capture === session) capture = null;
   el.micStatus.textContent = 'Microphone đã tắt'; el.signal.value=0;
 }
-function finalizeCapture(session) {
+async function finalizeCapture(session) {
   if (session.finalized) return;
   session.finalized = true;
-  // onstop follows the final dataavailable; publish the complete blob before releasing tracks.
-  const blob = session.handsFree
-    ? (session.pcm && !session.discard ? TalkAudio.encodeWav(session.pcm.subarray(0,session.used),16000) : null)
-    : new Blob(session.chunks,{type:session.recorder.mimeType || session.chunks[0]?.type || 'audio/webm'});
+  let blob;
+  if(session.handsFree){
+    if(session.pcm && !session.discard){
+      let cut=session.used;
+      try{
+        cut=TalkAudio.trailingCut(session,session.used,16000);
+        blob=TalkAudio.encodeWav(session.pcm.subarray(0,cut),16000);
+      }catch{
+        cut=session.used;
+        blob=TalkAudio.encodeWav(session.pcm.subarray(0,session.used),16000);
+      }
+      if(cut<session.used)session.trim={beforeMs:Math.round(session.used/16),beforeBytes:44+session.used*2,afterMs:Math.round(cut/16)};
+    }
+  }else{
+    blob=new Blob(session.chunks,{type:session.recorder.mimeType || session.chunks[0]?.type || 'audio/webm'});
+    if(session.autoEnded && session.process && !session.discard && session.gate?.lastVoiceSample){
+      // onstop has delivered every chunk. Release the microphone before decoding.
+      for(const track of session.stream.getTracks()){track.onended=null;track.stop();}
+      blob=await TalkAudio.trimContainer(blob,session);
+    }
+  }
   const valid = session.conversation === conversation;
   if(session.handsFree && !session.pcm){
     session.discard=true;
@@ -439,7 +461,7 @@ async function runTurn(turn, aiOnly = false, reviewed=false) {
   if(!reviewed)timing={};
   if(!turn.attempted && turn.vad?.detected!=null){
     timing.lastVoice=turn.vad.lastVoice;
-    timing.detect=turn.wait?turn.vad.detected-turn.wait.since:turn.vad.detected-turn.ended+turn.metadata.durationMs;
+    timing.detect=turn.wait?turn.vad.detected-turn.wait.since:turn.vad.detected-turn.captureStarted;
     if(turn.vad.deadline!=null)timing.quiet=turn.ended-(turn.vad.deadline-turn.vad.delay);
   }
   if(turn.attempted && !reviewed)turn.ended=undefined;

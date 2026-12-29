@@ -82,6 +82,40 @@ function encodeWav(samples, sampleRate) {
   return new Blob([buffer], {type: 'audio/wav'});
 }
 
-globalThis.TalkAudio = {signalMetrics, SpeechGate, PreRoll, encodeWav};
+// The VAD clock counts samples from analyser attachment, not recorder.start().
+// For a container, align the last analysed sample with the decoded end. This
+// retains the leading audio recorded while Web Audio was starting up.
+function trailingCut(s,length,rate){
+  const g=s.gate;
+  if(!s.autoEnded || !s.smart || !s.process || s.userSent || s.expired ||
+     s.recordingError || s.discard || g?.detected==null || !Number.isFinite(g.lastVoice) ||
+     !Number.isInteger(g.lastVoiceSample) || g.lastVoiceSample<=(s.unreliableThrough??0) ||
+     !Number.isInteger(s.analyzedSamples) || !g.ready(s.ended))return length;
+  const sourceRate=s.context?.sampleRate;
+  if(!sourceRate || !Number.isFinite(s.ended))return length;
+  const tail=s.analyzedSamples-g.lastVoiceSample;
+  // A stalled analyser, lost frames or a truncated PCM buffer invalidates the mapping.
+  if(tail<0 || Math.abs(tail*1000/sourceRate-(s.ended-g.lastVoice))>150)return length;
+  if(s.handsFree && (length+s.pcmOrigin!==s.analyzedSamples || rate!==sourceRate))return length;
+  const voiceEnd=s.handsFree?g.lastVoiceSample-s.pcmOrigin:length-Math.round(tail*rate/sourceRate);
+  const cut=voiceEnd+Math.round(rate*.4);
+  return voiceEnd>0 && cut<length?cut:length;
+}
+
+async function trimContainer(blob,s){
+  const rate=16000;
+  try{
+    const ctx=new OfflineAudioContext(1,1,rate);
+    const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+    if(decoded.sampleRate!==rate || decoded.numberOfChannels!==1 ||
+       Math.abs(decoded.duration*1000-(s.ended-s.started))>150)return blob;
+    const cut=trailingCut(s,decoded.length,rate);
+    if(cut===decoded.length)return blob;
+    const wav=encodeWav(decoded.getChannelData(0).subarray(0,cut),rate);
+    s.trim={beforeMs:Math.round(decoded.duration*1000),beforeBytes:blob.size,afterMs:Math.round(cut*1000/rate)};
+    return wav;
+  }catch{return blob;}
+}
+globalThis.TalkAudio = {signalMetrics, SpeechGate, PreRoll, encodeWav,trailingCut,trimContainer};
 
 })();

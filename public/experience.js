@@ -383,6 +383,8 @@ function beginSpeaking(s){
   s.started=performance.now();
   s.pcm=new Float32Array(16000*(s.limit/1000+.8));
   s.used=0;appendSpeech(s,s.pre.snapshot());s.pre=null;
+  // The snapshot includes the entire analyser batch, even the partial VAD frame.
+  s.pcmOrigin=s.analyzedSamples-s.used;
   armLimit(s);
   setState('RECORDING','Đang nghe bạn nói…');
 }
@@ -417,7 +419,10 @@ function drawClock(s,now){
   if(ms!=null){
     el.silence.value=ms/gate.delay;
     el.waiting.textContent='Đang chờ bạn nói tiếp · '+(ms/1000).toFixed(1)+'s';
-    if(gate.ready(now))void finishCapture(s);
+    if(gate.ready(now)){
+      s.autoEnded=true;
+      void finishCapture(s);
+    }
   }
   if(!s.handsFree && gate.detected==null && elapsed>=15000){
     s.discard=true; s.notice='Chưa nghe thấy giọng nói. Nhấn mic hoặc Tiếp tục khi sẵn sàng.';
@@ -454,7 +459,11 @@ function attachDetector(s){
   if(s.closed || s!==capture || s.finishing)return;
   if(s.handsFree && ctx.sampleRate!==16000)throw Error('Expected 16 kHz PCM');
   const gate=new Endpoint(prefs.delay||defaultDelay,prefs.sensitivity);
+  s.analyzedSamples=0;
+  gate.sampleEnd=0;
   const consume=detector(vadModule,ctx.sampleRate,(voice,rms,strict)=>{
+    // Several 20 ms frames may share one performance.now() timestamp.
+    gate.sampleEnd+=ctx.sampleRate/50;
     const now=performance.now();
     feedVoice(s,gate,voice,now,rms,strict);
     if(gate.detected==null)return;
@@ -467,10 +476,15 @@ function attachDetector(s){
   s.gate=gate;
   s.analyze=samples=>{
     const position=Math.round(ctx.currentTime*ctx.sampleRate);
+    if(position-cursor>samples.length || position<cursor){
+      // Do not trust a tail spanning a gap or a frame split across it.
+      s.unreliableThrough=s.analyzedSamples+ctx.sampleRate/50;
+    }
     const size=Math.min(samples.length,position-cursor);
     cursor=position;
     if(!(size>0))return;
     const fresh=samples.subarray(samples.length-size);
+    s.analyzedSamples+=size;
     if(s.handsFree){
       if(s.pcm)appendSpeech(s,fresh);
       else s.pre.push(fresh);

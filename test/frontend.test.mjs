@@ -629,3 +629,23 @@ test('selecting Fast after upgrading Normal persists 1500 across reloads',async(
   assert.equal(reloaded.get('sensitivity').value,'high');
  }
 });
+
+test('hands-free automatic finish publishes one trimmed WAV for playback and STT',async()=>{
+ const b=await handsBrowser();
+ const s=inspect(b,'capture');
+ s.pre.push(new Float32Array(10240).fill(.1));
+ s.analyzedSamples=32000;
+ await say(b);
+ const onset=s.pcmOrigin;
+ assert.equal(onset,32000-10240);
+ inspect(b,'appendSpeech(capture,new Float32Array(40000))');
+ s.analyzedSamples+=40000;s.gate.lastVoiceSample=32000;
+ await b.advance(2500);await b.frame(0);
+ const turn=inspect(b,'turns[0]');
+ assert.equal(turn.metadata.durationMs,1040);
+ assert.equal(turn.metadata.trim.beforeMs,3140);
+ assert.equal(turn.blob.size,44+16640*2);
+ assert.equal(turn.blob,uploads(b)[0].opts.body);
+ assert.equal(turn.url,turn.audio.src);
+ assert.equal(uploads(b).length,1);
+});

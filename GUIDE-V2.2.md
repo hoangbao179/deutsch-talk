@@ -1,4 +1,4 @@
-# Luyện nói với Lingua Talk V2.2.5
+# Luyện nói với Lingua Talk V2.2.6
 
 ## Tin nhắn thoại và nghe đối chiếu
 
@@ -30,6 +30,12 @@
   Mỗi khung dài 20 ms. Cửa sổ xác nhận giọng cho phép tối đa hai khung hụt và kết thúc bằng khung có giọng. Khoảng chờ tính từ khung im lặng đầu tiên, cho phép một khung nhiễu trong lúc xác nhận im lặng. Nếu lời nói mới bắt đầu trước hạn, thanh giữ ở 0 khi cần thêm thời gian kiểm tra, tối đa bằng thời gian xác nhận nói tiếp. Chỉ giọng đã xác nhận mới xóa mốc gửi. Sau 15 giây chưa phát hiện giọng, ứng dụng bỏ lượt tự động.
 - Bật duyệt transcript nếu muốn nghe lại, sửa chữ, xóa hoặc thu lại trước khi gửi AI. Whisper đã nhận bản ghi ở bước này. Văn bản dài hơn 1.000 ký tự cần rút gọn trước khi gửi. Menu lượt cho phép thử lại với cấu hình ban đầu. Hoàn tác lượt cuối để quay lại ngữ cảnh và độ khó trước đó.
 - Bắt đầu chế độ rảnh tay để mic tự mở khi AI đọc xong. Khi duyệt transcript, nhấn gửi để tiếp tục. Dùng tạm dừng khi cần nghỉ và kết thúc khi xong. Nếu chuyển tab, kiểm tra trạng thái trước khi tiếp tục. Nên đeo tai nghe để giảm tiếng vọng.
+
+## Khoảng lặng cuối bản thu
+
+Với Smart Voice và rảnh tay, khi hết thanh chờ, ứng dụng giữ từ đầu bản ghi đến 400 ms sau khung giọng nói cuối được xác nhận. Mọi khoảng nghỉ giữa câu vẫn còn. Nhấn **Gửi**, dùng Thủ công hoặc dừng do hết thời lượng sẽ giữ nguyên bản thu.
+
+Trình phát, sóng âm và Whisper dùng chung bản ghi. Smart Voice có thể chuyển bản nén sang WAV mono 16 kHz, nên tệp có thể lớn hơn dù thời gian phát ngắn hơn. Nếu không xác định được điểm cắt đáng tin cậy hoặc không giải mã được, ứng dụng dùng bản gốc. Trong Developer Settings, trường `latestRecording.trim` cho biết thời lượng trước và sau khi cắt.
 
 ## Rảnh tay V2.2.2
 

@@ -105,7 +105,7 @@
         // A single stray vote must not prevent silence from starting.
         if(voice && (!this.quietFrames || this.quietVotes)){
           this.quietFrames=this.quietVotes=0;
-          this.lastVoice=now;
+          this.lastVoice=now;this.lastVoiceSample=this.sampleEnd;
           return;
         }
         if(!this.quietFrames)this.quietAt=now;
@@ -134,7 +134,7 @@
         this.resets++;
         this.reason='confirmed resume: '+this.votes+'/'+this.frames+' voiced frames';
       }else this.detected=now;
-      this.lastVoice=now;
+      this.lastVoice=now;this.lastVoiceSample=this.sampleEnd;
       this.deadline=null;
       this.quietFrames=this.quietVotes=0;
       this.clearCandidate();

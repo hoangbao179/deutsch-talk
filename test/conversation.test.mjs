@@ -149,3 +149,17 @@ test('auto ignores stationary disputed votes and retains the same silence deadli
  for(let i=130;i<200;i++)g.frame(true,20*i,.002,false);
  assert.equal(g.deadline,deadline);assert.equal(g.resets,0);
 });
+
+test('a confirmed resumption replaces the trim marker without removing a mid-sentence pause',()=>{
+ const gate=new Endpoint(2500,'balanced');
+ let i=0;
+ function frames(n,voice,rms){
+  while(n--){gate.sampleEnd=++i*320;gate.frame(voice,20*i,rms);}
+ }
+ frames(20,true,.04);frames(100,false,0);
+ assert.equal(gate.lastVoiceSample,20*320);
+ frames(15,true,.0002);frames(125,false,0);
+ assert.equal(gate.lastVoiceSample,135*320);
+ frames(1,true,.03);frames(3,false,0);
+ assert.equal(gate.lastVoiceSample,135*320);
+});
