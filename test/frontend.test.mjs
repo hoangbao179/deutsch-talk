@@ -250,7 +250,7 @@ function vad(b){
 }
 async function say(b){
  await settle();
- inspect(b,'for(let i=0;i<14;i++)capture.gate.frame(true,performance.now());capture.gate.frame(false,performance.now())');
+ inspect(b,'for(let i=0;i<14;i++)capture.gate.frame(true,performance.now());for(let i=0;i<8;i++)capture.gate.frame(false,performance.now())');
  await b.frame(0);
 }
 test('first run, existing preferences, device denial and private sample',async()=>{
@@ -292,7 +292,7 @@ test('countdown clears on resumed speech, discard and redo never upload old audi
  const b=await browser();vad(b);
  await b.get('talk').onclick();await say(b);
  assert.equal(b.get('countdown').hidden,false);
- inspect(b,'capture.gate.frame(true,performance.now())');await b.frame(0);
+ inspect(b,'for(let i=0;i<12;i++)capture.gate.frame(true,performance.now())');await b.frame(0);
  assert.equal(b.get('countdown').hidden,true);
  await b.advance(2000);await b.frame(0);assert.equal(b.tracks[0].stops,0);
  await say(b);await b.get('redo').onclick();
@@ -353,4 +353,16 @@ test('hands-free speech error pauses without recording',async()=>{
  const b=await browser();voices(b);vad(b);
  const opening=b.get('hands').onclick();await settle();b.utterances[0].onerror();await opening;
  assert.equal(b.state(),'PAUSED');assert.equal(b.tracks.length,0);
+});
+
+test('sensitivity is validated, saved independently and visible in debug',async()=>{
+ let saved;
+ const b=await browser({getItem:()=>'{"language":"de","delay":800,"sensitivity":"bad"}',setItem:(_,s)=>saved=JSON.parse(s)});
+ vad(b);
+ assert.equal(b.get('sensitivity').value,'balanced');
+ b.get('sensitivity').value='noise';b.get('sensitivity').onchange();
+ assert.equal(saved.sensitivity,'noise');assert.equal(saved.delay,800);
+ b.get('debug').checked=true;await b.get('talk').onclick();await say(b);
+ assert.equal(JSON.parse(b.get('debugData').textContent).vad.mode,3);
+ await b.get('discard').onclick();
 });

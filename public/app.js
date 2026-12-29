@@ -19,6 +19,7 @@ function preferences() {
     onboardingCompleted:p?.onboardingCompleted===true,
     mic:typeof p?.mic==='string' && p.mic.length<=512?p.mic:'',
     review:p?.review===true, duration:[30,60,120].includes(p?.duration)?p.duration:60,
+    sensitivity:['high','balanced','noise'].includes(p?.sensitivity)?p.sensitivity:'balanced',
     delay:[0,800,1500,2000,3000].includes(p?.delay)?p.delay:1500,
     voiceMode:p?.voiceMode==='manual'?'manual':'smart',
     engine: p?.engine==='browser' ? 'browser' : 'kokoro',

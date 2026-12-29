@@ -9,7 +9,15 @@
 ## Giữ nhịp trò chuyện
 
 - Trong Cài đặt, chọn chờ 0,8 / 1,5 / 2 / 3 giây hoặc Thủ công. Nếu thường ngập ngừng, thử 3 giây. Khi không tải được bộ phát hiện giọng, hãy dùng nút dừng thủ công.
-- Một thanh hiển thị thời lượng thu tối đa 30, 60 hoặc 120 giây. Thanh thứ hai chỉ xuất hiện lúc chờ nói tiếp. Bộ phát hiện xử lý khung 20 ms, cần 12 khung có giọng để bắt đầu và đặt lại bộ đếm khởi đầu sau 3 khung yên lặng liên tiếp. Sau khi đã nhận giọng, giao diện và lệnh dừng dùng chung mốc hết hạn. Nói tiếp sẽ hủy mốc đó. Sau 15 giây chưa phát hiện giọng, ứng dụng bỏ lượt tự động.
+- Một thanh hiển thị thời lượng thu tối đa 30, 60 hoặc 120 giây. Thanh thứ hai chỉ xuất hiện lúc chờ nói tiếp. V2.2.1 mặc định dùng **Cân bằng**. Chọn **Cao** nếu nói nhỏ hoặc ngập ngừng, **Chống ồn** nếu có quạt. Chống ồn có thể bỏ sót giọng nhỏ. Độ nhạy độc lập với thời gian chờ.
+
+  | Độ nhạy | WebRTC mode | Bắt đầu | Xác nhận im lặng | Nói tiếp |
+  |---|---|---|---|---|
+  | Cao | 2 | 220 ms | 180 ms | 200 ms |
+  | Cân bằng | 2 | 240 ms | 160 ms | 240 ms |
+  | Chống ồn | 3 | 280 ms | 160 ms | 300 ms |
+
+  Mỗi khung dài 20 ms. Cửa sổ xác nhận giọng cho phép tối đa hai khung hụt và kết thúc bằng khung có giọng. Khoảng chờ tính từ khung im lặng đầu tiên, cho phép một khung nhiễu trong lúc xác nhận im lặng. Nếu lời nói mới bắt đầu trước hạn, thanh giữ ở 0 khi cần thêm thời gian kiểm tra, tối đa bằng thời gian xác nhận nói tiếp. Chỉ giọng đã xác nhận mới xóa mốc gửi. Sau 15 giây chưa phát hiện giọng, ứng dụng bỏ lượt tự động.
 - Bật duyệt transcript nếu muốn nghe lại, sửa chữ, xóa hoặc thu lại trước khi gửi AI. Whisper đã nhận bản ghi ở bước này. Văn bản dài hơn 1.000 ký tự cần rút gọn trước khi gửi. Menu lượt cho phép thử lại với cấu hình ban đầu. Hoàn tác lượt cuối để quay lại ngữ cảnh và độ khó trước đó.
 - Bắt đầu chế độ rảnh tay để mic tự mở khi AI đọc xong. Khi duyệt transcript, nhấn gửi để tiếp tục. Dùng tạm dừng khi cần nghỉ và kết thúc khi xong. Nếu chuyển tab, kiểm tra trạng thái trước khi tiếp tục. Nên đeo tai nghe để giảm tiếng vọng.
 

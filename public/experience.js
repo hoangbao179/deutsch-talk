@@ -1,6 +1,6 @@
 'use strict';
 const {available,resolve:levelPlan,adapt,Endpoint,detector,maxBytes}=globalThis.Practice;
-const extraIds = ('learning precise difficulty easier harder newChat starters testMic recordInfo elapsed remaining countdown waiting silence discard redo hands pause resume endHands modeChoice sessionControls voiceMode delay duration review setupAgain audioHome audioOptions sample sampleAudio signal sampleStatus wizard languages bands soundStep stepTitle stepNumber back skip next').split(' ');
+const extraIds = ('learning precise difficulty easier harder newChat starters testMic recordInfo elapsed remaining countdown waiting silence discard redo hands pause resume endHands modeChoice sessionControls voiceMode delay sensitivity duration review setupAgain audioHome audioOptions sample sampleAudio signal sampleStatus wizard languages bands soundStep stepTitle stepNumber back skip next').split(' ');
 let plan, evidence=[], currentGreeting, sessionId=0, serial=0, draft=null;
 const completed=[], userTurns=[];
 let hands='off', vadModule, sampleURL, step=0;
@@ -187,6 +187,12 @@ function initExperience(){
   el.delay.value=String(prefs.voiceMode==='manual'?0:prefs.delay);
   el.duration.onchange=()=>{prefs.duration=Number(el.duration.value);save();};
   el.review.onchange=()=>{prefs.review=el.review.checked;save();};
+  el.sensitivity.value=prefs.sensitivity;
+  el.sensitivity.onchange=()=>{
+    if(['high','balanced','noise'].includes(el.sensitivity.value)){
+      prefs.sensitivity=el.sensitivity.value;save();
+    }
+  };
   el.delay.onchange=()=>{
     prefs.delay=Number(el.delay.value);
     prefs.voiceMode=prefs.delay?'smart':'manual';save();controls();
@@ -217,7 +223,7 @@ function initExperience(){
 function smart(){return !!vadModule && (hands==='active'||(prefs.voiceMode==='smart' && prefs.delay>0));}
 function experienceControls(locked){
   const busy=locked || state==='SPEAKING' || !!draft;
-  for(const key of ['learning','easier','harder','setupAgain','testMic','voiceMode','delay','duration','review','sample','newChat'])
+  for(const key of ['learning','easier','harder','setupAgain','testMic','voiceMode','delay','sensitivity','duration','review','sample','newChat'])
     el[key].disabled=busy || hands!=='off';
   if(capture?.test)el.sample.disabled=finalizing;
   el.stop.setAttribute('aria-label',state==='SPEAKING'?'Dừng AI đang nói':'Dừng xử lý, giữ bản thu');
@@ -306,12 +312,13 @@ function drawClock(s,now){
   el.remaining.setAttribute('data-tone',left<=5000?'end':left<=10000?'soon':'normal');
   const gate=s.gate;
   if(!gate || s.finishing)return;
+  if(el.debug.checked)diagnostics.vad=gate.debug(now);
   const ms=gate.remaining(now);
   el.countdown.hidden=ms==null;
   if(ms!=null){
     el.silence.value=ms/gate.delay;
     el.waiting.textContent='Đang chờ bạn nói tiếp · '+(ms/1000).toFixed(1)+'s';
-    if(ms===0)void finishCapture(s);
+    if(gate.ready(now))void finishCapture(s);
   }
   if(gate.detected==null && elapsed>=15000){
     s.discard=true; s.notice='Chưa nghe thấy giọng nói. Nhấn mic hoặc Tiếp tục khi sẵn sàng.';
@@ -328,14 +335,14 @@ function fallback(s){
 function attachDetector(s){
   const ctx=s.context;
   if(s.closed || s!==capture || s.finishing)return;
-  const gate=new Endpoint(prefs.delay||1500);
-  const consume=detector(vadModule,ctx.sampleRate,voice=>{
+  const gate=new Endpoint(prefs.delay||1500,prefs.sensitivity);
+  const consume=detector(vadModule,ctx.sampleRate,(voice,rms)=>{
     const now=performance.now();
-    gate.frame(voice,now);
+    gate.frame(voice,now,rms);
     if(gate.detected==null)return;
     const next=gate.deadline==null?'RECORDING':'SILENCE_COUNTDOWN';
     if(state!==next)setState(next,next==='RECORDING'?'Đang nghe bạn nói…':'Nói tiếp hoặc chờ để gửi');
-  });
+  },gate.profile.mode);
   // Consume only new samples from the existing analyser, even at high display refresh rates.
   let cursor=Math.round(ctx.currentTime*ctx.sampleRate);
   s.gate=gate;

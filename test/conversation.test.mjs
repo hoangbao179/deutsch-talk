@@ -26,15 +26,62 @@ test('short and uncertain replies do not demote, three consistent signals move o
  assert.equal(step('down'),'C1');assert.equal(step('down'),'C1');assert.equal(step('down'),'B2');
  for(let i=0;i<4;i++)assert.equal(step('down'),'B2');
 });
-test('continuous speech and resumed speech share one silence deadline at all delays',()=>{
+function sequence(delay=1500,profile){
+ const gate=new Endpoint(delay,profile);
+ let now=0;
+ const feed=(voice,n,rms=.001)=>{
+   for(let i=0;i<n;i++){gate.frame(voice,now,rms);now+=20;}
+ };
+ return {gate,feed,time:()=>now};
+}
+test('silence is confirmed before display but delay includes confirmation',()=>{
  for(const delay of [800,1500,2000,3000]){
-  const gate=new Endpoint(delay);
-  for(let i=0;i<200;i++)gate.frame(true,20*i);
-  assert.equal(gate.remaining(4000),null);
-  gate.frame(false,4000);gate.frame(false,4020);
-  assert.equal(gate.remaining(4200),delay-200);
-  gate.frame(true,4000+delay-1);assert.equal(gate.remaining(4000+delay),null);
-  gate.frame(false,8000);assert.equal(gate.remaining(8000+delay),0);
+  const {gate:g,feed}=sequence(delay);
+  feed(true,200);feed(false,7);assert.equal(g.deadline,null);
+  feed(false,1);assert.equal(g.deadline,4000+delay);
+  assert.equal(g.remaining(4200),delay-200);
+  assert.ok(g.ready(4000+delay));
+ }
+});
+test('20–100ms bursts cannot change confirmed voice, deadline or progress',()=>{
+ const {gate:g,feed}=sequence();
+ feed(true,12);feed(false,8);
+ const last=g.lastVoice;
+ for(const n of [1,2,4,5,5,5,5]){
+  feed(true,n);feed(false,3);
+  assert.equal(g.lastVoice,last);assert.equal(g.deadline,1740);
+ }
+ assert.equal(g.rejected,7);assert.equal(g.resets,0);
+});
+test('hesitation, tiny voice below estimated floor, gaps and sustained resume',()=>{
+ const {gate:g,feed,time}=sequence();
+ feed(false,500,.01);assert.equal(g.detected,undefined);
+ feed(true,5,.0001);feed(false,2);feed(true,5,.0001);
+ assert.ok(g.detected);feed(false,6);feed(true,4);assert.equal(g.deadline,null);
+ feed(false,10,.01);feed(true,6);feed(false,1);feed(true,10);
+ assert.equal(g.resets,1);assert.equal(g.deadline,null);
+ assert.ok(g.debug(time()).confirmed);assert.equal(g.floor,.01);
+});
+test('pre-deadline speech gets bounded grace without moving the progress bar',()=>{
+ for(const real of [false,true]){
+  const {gate:g,feed,time}=sequence(800);
+  feed(true,12);feed(false,39);feed(true,1);
+  assert.equal(g.remaining(time()),0);assert.equal(g.ready(time()),false);
+  assert.ok(g.ready(g.deadline+240));
+  feed(real,16);
+  assert.equal(g.resets,Number(real));
+  assert.equal(g.ready(time()),!real);
+ }
+});
+test('repeated background impulses expire and profiles set mode and window',()=>{
+ for(const [profile,mode,n] of [['high',2,10],['balanced',2,12],['noise',3,15]]){
+  const {gate:g,feed,time}=sequence(800,profile);
+  assert.equal(g.profile.mode,mode);assert.equal(g.profile.resume,n);
+  for(let i=0;i<100;i++){feed(true,4);feed(false,4);}
+  assert.equal(g.detected,undefined);
+  feed(true,20);feed(false,10);
+  for(let i=0;i<100;i++){feed(true,4);feed(false,4);}
+  assert.ok(g.ready(time()));assert.equal(g.resets,0);
  }
 });
 test('vendored WebRTC binary ignores digital silence and isolated noise on uneven buffers',async()=>{
@@ -46,4 +93,26 @@ test('vendored WebRTC binary ignores digital silence and isolated noise on uneve
  input[16000]=.9;
  for(let i=0;i<input.length;i+=231)push(input.subarray(i,i+231));
  assert.equal(count,150);assert.equal(gate.detected,undefined);
+});
+
+test('isolated vote during silence confirmation does not shift the timer',()=>{
+ const {gate:g,feed}=sequence();
+ feed(true,12);feed(false,4);feed(true,1);feed(false,3);
+ assert.equal(g.deadline,1740);assert.equal(g.lastVoice,220);
+});
+test('real WASM rejects short synthetic clicks and breath during countdown',async()=>{
+ const wasm=await WebAssembly.compile(await readFile(new URL('../public/libfvad-2.0.7.wasm',import.meta.url)));
+ for(const sensitivity of ['balanced','noise']){
+  const {gate:g,feed}=sequence(1500,sensitivity);
+  feed(true,16);feed(false,10);
+  let seed=42,now=520;
+  const push=detector(wasm,16000,(v,rms)=>{g.frame(v,now,rms);now+=20;},g.profile.mode);
+  const samples=Float32Array.from({length:32000},(_,i)=>{
+   const noise=(seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1;
+   if(i>3000 && i<4600)return .014*noise;
+   return i%6400<320?.035*noise:0;
+  });
+  push(samples);
+  assert.equal(g.resets,0);assert.ok(g.ready(now));
+ }
 });
