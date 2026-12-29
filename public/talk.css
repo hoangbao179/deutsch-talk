@@ -204,3 +204,9 @@ dialog button small{display:block;font-weight:400;color:var(--muted);margin-top:
 #recordInfo:not([hidden])~.actions #talk{background:var(--ink);box-shadow:0 0 0 6px #eeedff}
 #recordInfo:not([hidden])~.actions{margin-bottom:8px}
 #starters{gap:5px}
+
+#missAudio{display:block;width:100%}
+@media (prefers-reduced-motion:no-preference){
+  #talk.listening{animation:listenPulse 2.4s ease-in-out infinite}
+  @keyframes listenPulse{50%{box-shadow:0 0 0 9px #6151df21}}
+}

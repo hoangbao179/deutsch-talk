@@ -366,3 +366,109 @@ test('sensitivity is validated, saved independently and visible in debug',async(
  assert.equal(JSON.parse(b.get('debugData').textContent).vad.mode,3);
  await b.get('discard').onclick();
 });
+
+async function handsBrowser(){
+ const b=await browser();voices(b);vad(b);
+ const start=b.get('hands').onclick();await settle();b.utterances[0].onend();await start;
+ return b;
+}
+const uploads=b=>b.calls.filter(c=>c.path.startsWith('/api/transcribe'));
+async function miss(b,code,status=422){
+ b.harness.response=async()=>Response.json({code,error:'test',diagnostics:{rms:.02}},{status});
+ await say(b);await b.advance(1500);await b.frame(0);await settle();
+}
+test('hands-free thinking keeps mic open without posting silence, timeout releases it',async()=>{
+ const b=await handsBrowser();
+ assert.equal(b.get('waitSeconds').value,'60');
+ assert.equal(b.get('status').textContent,'Đến lượt bạn');
+ await b.advance(10000);await b.frame(0);
+ assert.equal(b.get('status').textContent,'Bạn cứ từ từ suy nghĩ nhé');
+ await b.advance(10000);await b.frame(0);
+ assert.equal(b.get('status').textContent,'Tôi vẫn đang lắng nghe...');
+ assert.equal(b.get('recordInfo').hidden,true);
+ await b.advance(40000);
+ assert.equal(b.state(),'PAUSED');assert.equal(b.tracks[0].stops,1);
+ assert.equal(b.get('chat').children.length,0);assert.equal(uploads(b).length,0);
+ assert.equal(b.timers.size,0);assert.equal(b.frames.size,0);
+});
+test('20s and 50s thinking leave full 60s to speak, WAV retains onset only once',async()=>{
+ for(const delay of [20000,50000]){
+  const b=await handsBrowser();await b.advance(delay);
+  inspect(b,'capture.pre.push(new Float32Array(16000));capture.pre.push(new Float32Array(4000).fill(.25))');
+  await say(b);
+  inspect(b,'for(let i=0;i<12;i++)capture.gate.frame(true,performance.now())');
+  await b.advance(59999);assert.equal(uploads(b).length,0);
+  await b.advance(1);assert.equal(uploads(b).length,1);
+  const wav=uploads(b)[0].opts.body;assert.equal(wav.type,'audio/wav');
+  assert.equal(wav.size,44+2*10240);
+  assert.equal(new DataView(await wav.arrayBuffer()).getInt16(wav.size-2,true),8192);
+  await b.get('endHands').onclick();
+ }
+});
+test('three recognized 422 codes recover with fresh streams until the third miss',async()=>{
+ const b=await handsBrowser();
+ for(const [i,code] of ['EMPTY_TRANSCRIPT','SILENT_AUDIO','NO_SPEECH_AFTER_VAD'].entries()){
+  await miss(b,code);assert.equal(b.get('chat').children.length,0);
+  assert.equal(inspect(b,'turns.length'),0);assert.equal(b.tracks[i].stops,1);
+  assert.equal(b.state(),i===2?'PAUSED':'WAITING_FOR_SPEECH');
+  await b.advance(401);
+  if(i<2)assert.equal(inspect(b,'capture.wait.error.code'),code);
+ }
+ assert.equal(b.tracks.length,3);assert.equal(uploads(b).length,3);
+ assert.equal(b.calls.filter(c=>c.path==='/api/chat').length,0);
+ assert.equal(b.get('lastMiss').hidden,false);assert.equal(b.timers.size,0);
+});
+test('pause, end, reset and hidden tab cancel pending no-speech recovery',async()=>{
+ for(const action of ['pause','endHands','reset','hidden']){
+  const b=await handsBrowser();await miss(b,'SILENT_AUDIO');
+  if(action==='hidden'){b.context.document.hidden=true;b.context.document.visibilitychange();}
+  else await b.get(action).onclick();
+  await b.advance(1000);assert.equal(b.tracks.length,1);assert.equal(b.revoked.length,1);
+  assert.equal(b.timers.size,0);
+ }
+});
+test('a failed turn cannot renew the original thinking deadline',async()=>{
+ const b=await handsBrowser();await b.advance(58000);await miss(b,'EMPTY_TRANSCRIPT');
+ await b.advance(600);assert.equal(b.state(),'PAUSED');assert.equal(uploads(b).length,1);
+});
+test('unexpected 422, HTTP 503 and network failure retain audio and report errors',async()=>{
+ for(const status of [422,503,0]){
+  const b=await handsBrowser();
+  if(status)await miss(b,status===422?'INVALID_AUDIO':'EMPTY_TRANSCRIPT',status);
+  else{
+   b.harness.response=async()=>{throw Error('Network');};
+   await say(b);await b.advance(1500);await b.frame(0);
+  }
+  assert.equal(b.state(),'ERROR');assert.equal(inspect(b,'turns.length'),1);
+  assert.equal(b.tracks.length,1);
+ }
+});
+
+test('immediate speech can continue through the playback guard, brief echo cannot',async()=>{
+ for(const continued of [true,false]){
+  const b=await handsBrowser();
+  assert.equal(b.constraints[0].audio.echoCancellation,true);
+  const s=inspect(b,'capture'),feed=inspect(b,'feedVoice');
+  for(let t=0;t<360;t+=20)feed(s,s.gate,true,t,.05);
+  assert.equal(s.gate.detected,undefined);
+  feed(s,s.gate,continued,360,continued?.05:0);
+  assert.equal(s.gate.detected,continued?360:undefined);
+  await b.get('endHands').onclick();
+ }
+});
+test('wait preference validation and complete speech reset the recovery budget',async()=>{
+ let saved;
+ const b=await browser({getItem:()=>'{"language":"de","waitSeconds":999}',setItem:(_,v)=>saved=JSON.parse(v)});
+ assert.equal(b.get('waitSeconds').value,'60');
+ b.get('waitSeconds').value='30';b.get('waitSeconds').onchange();
+ assert.equal(saved.waitSeconds,30);
+ voices(b);vad(b);
+ const start=b.get('hands').onclick();await settle();b.utterances[0].onend();await start;
+ await miss(b,'EMPTY_TRANSCRIPT');await b.advance(401);
+ assert.equal(inspect(b,'capture.wait.failures'),1);
+ b.harness.response=null;await say(b);await b.advance(1500);await b.frame(0);
+ b.utterances.at(-1).onend();await settle();
+ assert.equal(inspect(b,'capture.wait.failures'),0);
+ assert.equal(inspect(b,'capture.wait.until-capture.wait.since'),30000);
+ await b.get('endHands').onclick();
+});

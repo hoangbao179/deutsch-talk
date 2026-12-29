@@ -19,6 +19,7 @@ function preferences() {
     onboardingCompleted:p?.onboardingCompleted===true,
     mic:typeof p?.mic==='string' && p.mic.length<=512?p.mic:'',
     review:p?.review===true, duration:[30,60,120].includes(p?.duration)?p.duration:60,
+    waitSeconds:[30,60,120].includes(p?.waitSeconds)?p.waitSeconds:60,
     sensitivity:['high','balanced','noise'].includes(p?.sensitivity)?p.sensitivity:'balanced',
     delay:[0,800,1500,2000,3000].includes(p?.delay)?p.delay:1500,
     voiceMode:p?.voiceMode==='manual'?'manual':'smart',
@@ -208,7 +209,8 @@ function createTurn(blob, session) {
   const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'turn-retry'; retry.textContent = 'Nhận diện lại'; retry.disabled = true;
   box.append(audio,transcript,error,retry);
   const turn = {blob,url,audio,transcript,error,retry,...session.practice,ended:session.ended,conversation,number:turns.length+1,text:'',metadata:{durationMs:Math.round(performance.now()-session.started),bytes:blob.size,mime:blob.type,track:session.trackAtStart,observedPeak:session.observedPeak}};
-  turn.review=session.review;
+  turn.wait=session.userSent?null:session.wait;turn.review=session.review;
+  if(session.handsFree)turn.metadata.durationMs=Math.round(session.used/16);
   turn.vad=session.gate;
   if(session.expired){
     const notice=document.createElement('small');notice.textContent='Đã đủ '+session.limit/1000+' giây. Bản thu đã kết thúc.';box.append(notice);
@@ -229,7 +231,7 @@ function createTurn(blob, session) {
 function cleanupCapture(session) {
   if (!session || session.closed) return;
   session.closed = true; clearTimeout(session.timer); clearTimeout(session.clock); cancelAnimationFrame(session.frame);
-  session.analyze=null;
+  session.analyze=null;session.pre=session.pcm=null;
   session.source?.disconnect(); session.analyser?.disconnect();
   for (const track of session.stream.getTracks()) { track.onended = track.onmute = track.onunmute = null; track.stop(); }
   if (session.context && session.context.state !== 'closed') void session.context.close().catch(() => {});
@@ -241,8 +243,14 @@ function finalizeCapture(session) {
   if (session.finalized) return;
   session.finalized = true;
   // onstop follows the final dataavailable; publish the complete blob before releasing tracks.
-  const blob = new Blob(session.chunks,{type:session.recorder.mimeType || session.chunks[0]?.type || 'audio/webm'});
+  const blob = session.handsFree
+    ? (session.pcm && !session.discard ? TalkAudio.encodeWav(session.pcm.subarray(0,session.used),16000) : null)
+    : new Blob(session.chunks,{type:session.recorder.mimeType || session.chunks[0]?.type || 'audio/webm'});
   const valid = session.conversation === conversation;
+  if(session.handsFree && !session.pcm){
+    session.discard=true;
+    if(session.recordingError)session.notice=session.recordingError;
+  }
   if(session.smart && session.gate?.detected==null && session.process){
     session.discard=true; session.notice='Chưa nhận được lời nói đủ dài. Hãy thử lại.';pauseHands();
   }
@@ -257,7 +265,7 @@ function finalizeCapture(session) {
       if(session.notice)counts.missed++;else counts.cancelled++;
       report();
     }
-    setState(hands==='paused'?'PAUSED':'IDLE',session.notice || (session.test?'':'Đã hủy bản thu.'));
+    setState(session.recordingError?'ERROR':hands==='paused'?'PAUSED':'IDLE',session.notice || (session.test?'':'Đã hủy bản thu.'));
     return;
   }
   if (!turn) { setState('ERROR','Bản thu 0 byte. Kiểm tra mic đã chọn và thử lại.'); return; }
@@ -277,7 +285,8 @@ function finishCapture(session = capture, process = true) {
   if (!session.finishing) {
     session.ended = performance.now(); session.finishing = true; finalizing = true;
     setState('FINALIZING','Đang hoàn tất bản thu…');
-    if (session.recorder.state !== 'inactive') {
+    if(session.handsFree)finalizeCapture(session);
+    else if (session.recorder.state !== 'inactive') {
       try { session.recorder.stop(); }
       catch (error) { session.recordingError = 'Không kết thúc được recorder: '+error.message; session.process = false; finalizeCapture(session); }
     }
@@ -307,10 +316,12 @@ function meter(session) {
   if (session.closed || session !== capture || !session.analyser) return;
   if(session.finishing)return;
   diagnostics.recordingMs=Math.round(performance.now()-session.started);
-  const samples = session.samples;
-  session.analyser.getFloatTimeDomainData(samples);
-  try { session.analyze?.(samples); } catch { fallback(session); }
+  session.analyser.getFloatTimeDomainData(session.samples);
+  try { session.analyze?.(session.samples); } catch { fallback(session); }
+  if(session.closed)return;
+  const samples=session.samples.subarray(-2048);
   drawClock(session,performance.now());
+  if(session.closed)return;
   const values = measure(samples); session.observedPeak = Math.max(session.observedPeak,values.peak);
   diagnostics.input = {...trackInfo(session.stream.getAudioTracks()[0]),...values,observedPeak:session.observedPeak,contextState:session.context.state,contextSampleRate:session.context.sampleRate,recorderState:session.recorder.state};
   el.micStatus.textContent = (session.stream.getAudioTracks()[0].label || 'Microphone')+' · '+(values.dbfs == null ? '−∞' : values.dbfs.toFixed(1))+' dBFS';
@@ -328,11 +339,11 @@ async function attachMeter(session) {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!Context) throw new Error('Web Audio API không khả dụng');
     try { session.context = session.smart ? new Context({sampleRate:16000}) : new Context(); }
-    catch { fallback(session); session.context=new Context(); }
+    catch { fallback(session); if(session.closed)return; session.context=new Context(); }
     await Promise.race([session.context.resume(),new Promise((_,reject) => { timer = setTimeout(() => reject(new Error('AudioContext suspended')),1500); })]);
     if (session.closed || capture !== session) return;
     session.source = session.context.createMediaStreamSource(session.stream);
-    session.analyser = session.context.createAnalyser(); session.analyser.fftSize = 2048;
+    session.analyser = session.context.createAnalyser(); session.analyser.fftSize = session.handsFree?8192:2048;
     session.source.connect(session.analyser); // Never route microphone to speakers.
     session.samples=new Float32Array(session.analyser.fftSize);
     if(session.smart){
@@ -343,8 +354,9 @@ async function attachMeter(session) {
     if (!session.closed) { fallback(session);diagnostics.meterError = error.message; renderDebug(); }
   } finally { clearTimeout(timer); }
 }
-async function startRecording(test=false) {
+async function startRecording(test=false,previous=null,guardUntil=0) {
   if (draft || document.hidden || opening || capture || finalizing || working()) return;
+  cancelRecovery();el.missAudio.pause();
   const practice = snapshot();
   const token = ++ticket; ++operation; stopSpeech(); pauseAudio(); el.sampleAudio.pause();opening = true;
   setState('OPENING','Đang mở microphone…');
@@ -364,7 +376,7 @@ async function startRecording(test=false) {
     if (!track) throw new Error('Không có audio track từ microphone.');
     const mime = ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported(type));
     const recorder = mime ? new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:128000}) : new MediaRecorder(stream);
-    session = {stream,recorder,practice,conversation,test,review:prefs.review,smart:!test && smart(),limit:test?5000:prefs.duration*1000,started:performance.now(),chunks:[],observedPeak:0,trackAtStart:trackInfo(track),process:true,closed:false};
+    session = {handsFree:!test && hands==='active',guardUntil,stream,recorder,practice,conversation,test,review:prefs.review,smart:!test && smart(),limit:test?5000:prefs.duration*1000,started:performance.now(),chunks:[],observedPeak:0,trackAtStart:trackInfo(track),process:true,closed:false};
     session.done = new Promise(resolve => { session.resolve = resolve; }); capture = session;
     diagnostics = {constraints:audio,track:session.trackAtStart,sameRecorderStream:recorder.stream === stream};
     if (!track.enabled || track.readyState !== 'live' || recorder.stream !== stream) throw new Error('Microphone/MediaStream không sẵn sàng. Kiểm tra thiết bị đã chọn.');
@@ -374,12 +386,15 @@ async function startRecording(test=false) {
     recorder.ondataavailable = event => { if (!session.finalized && event.data.size) session.chunks.push(event.data); };
     recorder.onstop = () => finalizeCapture(session);
     recorder.onerror = () => { session.recordingError = 'MediaRecorder gặp lỗi; audio đã thu được vẫn được giữ.'; void finishCapture(session,false); };
-    recorder.start(); opening = false;
-    session.timer = setTimeout(() => {
-      if (!session.closed && !session.finishing){session.expired=true;void finishCapture(session);}
-    },session.limit);
-    clock(session); void attachMeter(session);
-    setState(session.smart?'WAITING_FOR_SPEECH':'RECORDING',session.smart?'Mời bạn nói…':'Đang thu âm. Nhấn mic lần nữa để kết thúc.');
+    if(session.handsFree){
+      armWait(session,previous);
+      diagnostics.lastMiss=previous?.error;
+    }else{
+      recorder.start();armLimit(session);
+    }
+    opening=false;
+    setState(session.smart?'WAITING_FOR_SPEECH':'RECORDING',session.handsFree?(previous?'Chưa nghe rõ, bạn có thể nói tiếp.':'Đến lượt bạn'):session.smart?'Mời bạn nói…':'Đang thu âm. Nhấn mic lần nữa để kết thúc.');
+    clock(session);void attachMeter(session);
   } catch (error) {
     if (session) { cleanupCapture(session); session.resolve(null); }
     else openedStream?.getTracks().forEach(track => track.stop());
@@ -397,7 +412,8 @@ async function request(path, body, type, op, turn) {
     if (turn && path.startsWith('/api/transcribe')) {
       turn.metadata.whisper = data.diagnostics; diagnostics.latestRecording = turn.metadata; renderDebug();
     }
-    if (!response.ok) throw new Error(data.error || 'Lỗi HTTP '+response.status);
+    if (!response.ok) throw Object.assign(new Error(data.error || 'Lỗi HTTP '+response.status),
+      {status:response.status,code:data.code,diagnostics:data.diagnostics});
     return {...data,wallMs:Math.round(performance.now()-started)};
   } catch (error) {
     if (op === operation && controller.signal.aborted) throw new Error('Hết thời gian chờ. Audio vẫn được giữ để nghe và thử lại.');
@@ -410,7 +426,7 @@ async function runTurn(turn, aiOnly = false, reviewed=false) {
   if(!reviewed)timing={};
   if(!turn.attempted && turn.vad?.detected!=null){
     timing.lastVoice=turn.vad.lastVoice;
-    timing.detect=turn.vad.detected-turn.ended+turn.metadata.durationMs;
+    timing.detect=turn.wait?turn.vad.detected-turn.wait.since:turn.vad.detected-turn.ended+turn.metadata.durationMs;
     if(turn.vad.deadline!=null)timing.quiet=turn.ended-(turn.vad.deadline-turn.vad.delay);
   }
   if(turn.attempted && !reviewed)turn.ended=undefined;
@@ -425,6 +441,7 @@ async function runTurn(turn, aiOnly = false, reviewed=false) {
       const data = await request('/api/transcribe?language='+turn.language,turn.blob,turn.blob.type,op,turn);
       if (op !== operation) return;
       if (!data.text?.trim()) throw new Error('Whisper chưa nhận diện được chữ. Hãy nghe lại bản thu và thử lại.');
+      turn.wait=null;
       if(turn.sent && data.text.length>1000){
         turn.transcript.textContent=data.text;
         throw Error('Bản nhận diện dài hơn 1.000 ký tự. Hãy sao chép và rút gọn trước khi gửi lại.');
@@ -437,6 +454,7 @@ async function runTurn(turn, aiOnly = false, reviewed=false) {
     await sendToAI(turn.text,turn,op,turn);
     if (op === operation) { turn.retryAI = false; turn.retry.textContent = 'Nhận diện lại'; }
   } catch (error) {
+    if(op===operation && !turn.retryAI && recoverSpeech(turn,error,op))return;
     if (op === operation) { if(!turn.retryAI){counts.missed++;report();} if (!turn.text) turn.transcript.textContent = 'Chưa có transcript.'; errorFor(turn,(turn.retryAI ? 'Lỗi AI trả lời: ' : 'Lỗi nhận diện: ')+error.message); setState('ERROR'); }
   } finally { if (op === operation) controls(); }
 }
@@ -650,7 +668,7 @@ async function listMics() {
   el.mic.value = [...el.mic.options].some(option => option.value === selected) ? selected : '';
 }
 async function reset() {
-  hands='off';await stopConversation(); ++conversation;
+  clearMiss();hands='off';await stopConversation(); ++conversation;
   clearSample();draft=null;completed.length=0;userTurns.length=0;counts.cancelled=counts.missed=0;
   for (const turn of turns) { turn.audio.pause(); turn.audio.removeAttribute('src'); turn.audio.load(); URL.revokeObjectURL(turn.url); }
   turns.length = 0; replies.length = 0; el.chat.replaceChildren(); el.welcome.className = ''; timing = {}; begin(); settings(false);
@@ -658,7 +676,8 @@ async function reset() {
   status(''); setState('IDLE');
 }
 el.talk.onclick = () => {
-  if (capture) return finishCapture();
+  if(recoveryTimer!=null || (capture?.handsFree && !capture.pcm))return stopConversation('Đã tạm dừng. Tiếp tục khi bạn sẵn sàng.');
+  if (capture) {capture.userSent=true;return finishCapture();}
   if (opening) return stopConversation();
   return startRecording();
 };
@@ -691,7 +710,7 @@ synth?.addEventListener('voiceschanged',refreshVoices);
 document.addEventListener('visibilitychange',() => { if (document.hidden && (capture || opening || hands==='active' || state==='SPEAKING')) void stopConversation('Đã dừng và giữ bản thu khi tab bị ẩn.'); });
 window.addEventListener('pagehide',event => {
   if (event.persisted) { void stopConversation(); return; }
-  clearSample();++conversation; ++ticket; ++operation; stopSpeech(); pending?.controller.abort();
+  cancelRecovery();clearMiss();clearSample();++conversation; ++ticket; ++operation; stopSpeech(); pending?.controller.abort();
   if (capture) { if (capture.recorder.state !== 'inactive') { try { capture.recorder.stop(); } catch {} } cleanupCapture(capture); }
   for (const turn of turns) URL.revokeObjectURL(turn.url);
   navigator.mediaDevices?.removeEventListener('devicechange',devicesChanged); synth?.removeEventListener('voiceschanged',refreshVoices);

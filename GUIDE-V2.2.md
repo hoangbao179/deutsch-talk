@@ -21,6 +21,14 @@
 - Bật duyệt transcript nếu muốn nghe lại, sửa chữ, xóa hoặc thu lại trước khi gửi AI. Whisper đã nhận bản ghi ở bước này. Văn bản dài hơn 1.000 ký tự cần rút gọn trước khi gửi. Menu lượt cho phép thử lại với cấu hình ban đầu. Hoàn tác lượt cuối để quay lại ngữ cảnh và độ khó trước đó.
 - Bắt đầu chế độ rảnh tay để mic tự mở khi AI đọc xong. Khi duyệt transcript, nhấn gửi để tiếp tục. Dùng tạm dừng khi cần nghỉ và kết thúc khi xong. Nếu chuyển tab, kiểm tra trạng thái trước khi tiếp tục. Nên đeo tai nghe để giảm tiếng vọng.
 
+## Rảnh tay V2.2.2
+
+Trong Cài đặt, chọn **Thời gian chờ bạn bắt đầu nói** 30, 60 hoặc 120 giây. Mặc định là 60 giây. Hết thời gian này, mic tắt và bạn có thể nhấn **Tiếp tục**. Giới hạn thời lượng nói chỉ bắt đầu khi đã xác nhận giọng. Khoảng chờ nói tiếp vẫn được đặt riêng.
+
+Sau khi giọng AI phát xong, mic bắt đầu nghe và giữ đoạn đầu trong bộ đệm. Trong 360 ms đầu, ứng dụng chờ xác nhận giọng còn tiếp tục để hạn chế tiếng vọng. Giữ bật lọc tiếng vọng nếu dùng loa ngoài. Khi đã nhận giọng, ứng dụng dùng PCM mono 16 kHz để tạo WAV, giữ khoảng 400 ms trước lúc bắt đầu nói cùng cửa sổ xác nhận. Thời gian dài trước đó không gửi lên Whisper.
+
+Nếu không nhận diện được, hãy nói lại sau thông báo nhẹ. Mỗi lần thử dùng một bản thu mới và dùng chung hạn chờ ban đầu. Sau ba lần liên tiếp, ứng dụng tạm dừng để bạn kiểm tra mic. Nếu bản thu có thể chứa lời nói, hãy tạm dừng rồi mở Cài đặt để nghe lại bản chưa nhận diện gần nhất. Bản này được thay khi có bản mới cần giữ, hoặc xóa khi xóa hội thoại hay rời trang.
+
 ## Độ khó
 
 Tiếng Đức hỗ trợ A1–B2, tiếng Anh A1–C2. Server kiểm tra giới hạn ở mỗi yêu cầu. Trong chế độ tự động hoặc khoảng, AI đề xuất tăng, giảm hoặc giữ trong cùng phản hồi. Ba đánh giá hợp lệ liên tiếp cùng đề xuất tăng hoặc giảm mới làm thay đổi một bậc trong giới hạn. Câu dưới 5 từ và tín hiệu thiếu hoặc sai được bỏ qua. Có thể tự chỉnh độ khó. Đây chỉ là gợi ý luyện tập, không phải kết quả thi CEFR.

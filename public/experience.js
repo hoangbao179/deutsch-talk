@@ -1,6 +1,6 @@
 'use strict';
 const {available,resolve:levelPlan,adapt,Endpoint,detector,maxBytes}=globalThis.Practice;
-const extraIds = ('learning precise difficulty easier harder newChat starters testMic recordInfo elapsed remaining countdown waiting silence discard redo hands pause resume endHands modeChoice sessionControls voiceMode delay sensitivity duration review setupAgain audioHome audioOptions sample sampleAudio signal sampleStatus wizard languages bands soundStep stepTitle stepNumber back skip next').split(' ');
+const extraIds = ('learning precise difficulty easier harder newChat starters testMic recordInfo elapsed remaining countdown waiting silence discard redo hands pause resume endHands modeChoice sessionControls voiceMode delay sensitivity duration waitSeconds lastMiss missAudio review setupAgain audioHome audioOptions sample sampleAudio signal sampleStatus wizard languages bands soundStep stepTitle stepNumber back skip next').split(' ');
 let plan, evidence=[], currentGreeting, sessionId=0, serial=0, draft=null;
 const completed=[], userTurns=[];
 let hands='off', vadModule, sampleURL, step=0;
@@ -182,6 +182,12 @@ function initExperience(){
     clearSample(); el.sampleStatus.textContent='Đang mở mic…';return startRecording(true);
   };
   el.sampleAudio.onplay=()=>{stopSpeech();if(state==='SPEAKING')setState('IDLE','');};
+  el.waitSeconds.value=String(prefs.waitSeconds);
+  el.waitSeconds.onchange=()=>{
+    const value=Number(el.waitSeconds.value);
+    if([30,60,120].includes(value)){prefs.waitSeconds=value;save();}
+  };
+  el.missAudio.onplay=()=>{if(hands==='active' || capture || state==='SPEAKING')el.missAudio.pause();};
   el.duration.value=String(prefs.duration);
   el.review.checked=prefs.review;
   el.delay.value=String(prefs.voiceMode==='manual'?0:prefs.delay);
@@ -223,13 +229,14 @@ function initExperience(){
 function smart(){return !!vadModule && (hands==='active'||(prefs.voiceMode==='smart' && prefs.delay>0));}
 function experienceControls(locked){
   const busy=locked || state==='SPEAKING' || !!draft;
-  for(const key of ['learning','easier','harder','setupAgain','testMic','voiceMode','delay','sensitivity','duration','review','sample','newChat'])
+  for(const key of ['learning','easier','harder','setupAgain','testMic','voiceMode','delay','sensitivity','waitSeconds','duration','review','sample','newChat'])
     el[key].disabled=busy || hands!=='off';
   if(capture?.test)el.sample.disabled=finalizing;
   el.stop.setAttribute('aria-label',state==='SPEAKING'?'Dừng AI đang nói':'Dừng xử lý, giữ bản thu');
   el.stop.title=state==='SPEAKING'?'Dừng AI đang nói':'Dừng xử lý, giữ bản thu';
   el.sample.textContent=capture?.test?'Dừng thu thử':'Thu thử 5 giây';
-  el.recordInfo.hidden=!capture || !!capture.test;
+  const thinking=capture?.handsFree && !capture.pcm;
+  el.recordInfo.hidden=!capture || !!capture.test || thinking;
   el.discard.hidden=el.redo.hidden=!capture || !!capture.test;
   el.discard.disabled=el.redo.disabled=finalizing;
   el.textToggle.hidden=!!capture || hands!=='off' || !!draft;
@@ -245,6 +252,13 @@ function experienceControls(locked){
   if(capture){
     el.talk.setAttribute('aria-label',capture.review?'Kết thúc và xem lại':'Kết thúc và gửi');
     el.talk.setAttribute('data-label',capture.review?'Xong':'Gửi');
+  }
+  if(thinking){
+    el.redo.hidden=el.discard.hidden=true;
+    el.talk.className='talk-button listening';
+    el.talk.setAttribute('aria-label','Tạm dừng');
+    el.talk.setAttribute('data-label','');
+    el.micHint.textContent='';
   }
   if(hands==='active' && state==='SPEAKING'){
     el.talk.setAttribute('aria-label','Ngắt lời và bắt đầu nói');
@@ -273,6 +287,7 @@ function experienceControls(locked){
   if(step===3 && (state==='ERROR'||opening))el.sampleStatus.textContent=el.status.textContent;
 }
 function pauseHands(){
+  cancelRecovery();
   if(hands==='active')hands='paused';
 }
 async function startHands(){
@@ -285,7 +300,7 @@ async function startHands(){
 async function listenAfter(ok,op){
   if(op!==operation || hands!=='active')return;
   if(!ok || document.hidden){pauseHands();setState('PAUSED','Đã tạm dừng. Kiểm tra giọng đọc rồi tiếp tục.');return;}
-  await startRecording();
+  await startRecording(false,null,performance.now()+360);
 }
 async function discardCapture(restart){
   const s=capture;
@@ -299,7 +314,83 @@ async function discardCapture(restart){
 function timeLabel(seconds){
   return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
 }
+const waitExpired='Đã tạm dừng. Tiếp tục khi bạn sẵn sàng.';
+let recoveryTimer,missURL;
+function cancelRecovery(){
+  clearTimeout(recoveryTimer);
+  recoveryTimer=null;
+}
+function clearMiss(){
+  if(!missURL)return;
+  el.missAudio.pause();el.missAudio.removeAttribute('src');el.missAudio.load();
+  URL.revokeObjectURL(missURL);missURL=null;el.lastMiss.hidden=true;
+}
+function recoverSpeech(turn,error,op){
+  const wait=turn.wait;
+  if(!wait || hands!=='active' || document.hidden || turn.text || error.status!==422 ||
+    !['SILENT_AUDIO','EMPTY_TRANSCRIPT','NO_SPEECH_AFTER_VAD'].includes(error.code))return false;
+  if(error.code!=='SILENT_AUDIO' && error.diagnostics?.rms!==0){
+    clearMiss();
+    missURL=URL.createObjectURL(turn.blob);
+    el.missAudio.src=missURL;el.lastMiss.hidden=false;
+  }
+  disposeTurn(turn);counts.missed++;report();
+  const now=performance.now();
+  wait.error={status:error.status,code:error.code,diagnostics:error.diagnostics};
+  if(++wait.failures>=3 || now>=wait.until){
+    pauseHands();setState('PAUSED',wait.failures>=3?'Đã tạm dừng. Hãy kiểm tra microphone rồi nhấn Tiếp tục.':waitExpired);
+    return true;
+  }
+  wait.noticeUntil=now+2400;
+  setState('WAITING_FOR_SPEECH','Chưa nghe rõ, bạn có thể nói tiếp.');
+  recoveryTimer=setTimeout(()=>{
+    recoveryTimer=null;
+    if(op!==operation || hands!=='active' || document.hidden)return;
+    if(performance.now()>=wait.until){pauseHands();setState('PAUSED',waitExpired);return;}
+    void startRecording(false,wait);
+  },Math.min(400,wait.until-now));
+  return true;
+}
+function armLimit(s){
+  s.timer=setTimeout(()=>{
+    if(!s.closed && !s.finishing){s.expired=true;void finishCapture(s);}
+  },s.limit);
+}
+function armWait(s,previous){
+  const since=s.started;
+  s.wait=previous || {since,until:since+prefs.waitSeconds*1000,failures:0};
+  // Allow 400 ms before the 200–300 ms onset confirmation window.
+  s.pre=new TalkAudio.PreRoll(16000,400+globalThis.Practice.profileFor(prefs.sensitivity).start*20);
+  s.timer=setTimeout(()=>{
+    if(s.closed || s.finishing || s.pcm)return;
+    s.discard=true;s.notice=waitExpired;pauseHands();void finishCapture(s,false);
+  },Math.max(0,s.wait.until-since));
+}
+function appendSpeech(s,samples){
+  const chunk=samples.subarray(0,s.pcm.length-s.used);
+  s.pcm.set(chunk,s.used);s.used+=chunk.length;
+}
+function beginSpeaking(s){
+  clearTimeout(s.timer);
+  s.started=performance.now();
+  s.pcm=new Float32Array(16000*(s.limit/1000+.8));
+  s.used=0;appendSpeech(s,s.pre.snapshot());s.pre=null;
+  armLimit(s);
+  setState('RECORDING','Đang nghe bạn nói…');
+}
 function drawClock(s,now){
+  if(s.handsFree && !s.pcm){
+    if(s.finishing)return;
+    if(el.debug.checked && s.gate)diagnostics.vad=s.gate.debug(now);
+    if(s.gate?.detected==null){
+      const waited=now-s.wait.since;
+      const hint=now<s.wait.noticeUntil?'Chưa nghe rõ, bạn có thể nói tiếp.':
+        waited<5000?'Đến lượt bạn':waited<20000?'Bạn cứ từ từ suy nghĩ nhé':'Tôi vẫn đang lắng nghe...';
+      if(el.status.textContent!==hint)status(hint);
+      return;
+    }
+    beginSpeaking(s);
+  }
   const elapsed=now-s.started;
   const left=Math.max(0,s.limit-elapsed);
   if(s.test){
@@ -320,26 +411,46 @@ function drawClock(s,now){
     el.waiting.textContent='Đang chờ bạn nói tiếp · '+(ms/1000).toFixed(1)+'s';
     if(gate.ready(now))void finishCapture(s);
   }
-  if(gate.detected==null && elapsed>=15000){
+  if(!s.handsFree && gate.detected==null && elapsed>=15000){
     s.discard=true; s.notice='Chưa nghe thấy giọng nói. Nhấn mic hoặc Tiếp tục khi sẵn sàng.';
     pauseHands();void finishCapture(s,false);
   }
 }
 function fallback(s){
   if(s!==capture || s.finishing || !s.smart)return;
+  if(s.handsFree){
+    s.recordingError='Không thể nhận giọng rảnh tay. Hãy kiểm tra microphone.';
+    void finishCapture(s,false);return;
+  }
   s.smart=false; s.analyze=null; s.gate=null; vadModule=null;
   el.countdown.hidden=true;
   if(hands==='active'){hands='off';}
   setState('RECORDING','Không thể tự nhận giọng. Nhấn mic để kết thúc.');
 }
+function feedVoice(s,gate,voice,now,rms){
+  // Buffer immediately after playback. Echo alone cannot confirm an onset
+  // unless speech continues beyond the guard.
+  if(now<s.guardUntil && s.handsFree){
+    if(!voice || rms===0)gate.clearCandidate();
+    else if(gate.frames<gate.profile.start-1)gate.frame(voice,now,rms);
+    return;
+  }
+  if(s.guardUntil && now>=s.guardUntil){
+    if(!voice || rms===0)gate.clearCandidate();
+    s.guardUntil=0;
+  }
+  gate.frame(voice,now,rms);
+}
 function attachDetector(s){
   const ctx=s.context;
   if(s.closed || s!==capture || s.finishing)return;
+  if(s.handsFree && ctx.sampleRate!==16000)throw Error('Expected 16 kHz PCM');
   const gate=new Endpoint(prefs.delay||1500,prefs.sensitivity);
   const consume=detector(vadModule,ctx.sampleRate,(voice,rms)=>{
     const now=performance.now();
-    gate.frame(voice,now,rms);
+    feedVoice(s,gate,voice,now,rms);
     if(gate.detected==null)return;
+    if(s.handsFree && !s.pcm)beginSpeaking(s);
     const next=gate.deadline==null?'RECORDING':'SILENCE_COUNTDOWN';
     if(state!==next)setState(next,next==='RECORDING'?'Đang nghe bạn nói…':'Nói tiếp hoặc chờ để gửi');
   },gate.profile.mode);
@@ -350,7 +461,13 @@ function attachDetector(s){
     const position=Math.round(ctx.currentTime*ctx.sampleRate);
     const size=Math.min(samples.length,position-cursor);
     cursor=position;
-    if(size>0)consume(samples.subarray(samples.length-size));
+    if(!(size>0))return;
+    const fresh=samples.subarray(samples.length-size);
+    if(s.handsFree){
+      if(s.pcm)appendSpeech(s,fresh);
+      else s.pre.push(fresh);
+    }
+    consume(fresh);
   };
 }
 function markPlayback(ended){
