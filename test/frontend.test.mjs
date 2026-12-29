@@ -337,7 +337,7 @@ test('hands-free: five turns, no live tracks during speech, pause neutralizes la
  assert.equal(b.tracks.length,0);b.utterances[0].onend();await start;
  for(let i=0;i<5;i++){
   assert.equal(b.tracks.length,i+1);
-  await say(b);await b.advance(3500);await b.frame(0);await settle();
+  await say(b);await b.advance(2500);await b.frame(0);await settle();
   assert.equal(b.state(),'SPEAKING');
   assert.equal(b.tracks[i].stops,1);
   if(i<4){b.utterances.at(-1).onend();await settle();}
@@ -361,7 +361,7 @@ test('sensitivity is validated, saved independently and visible in debug',async(
  vad(b);
  assert.equal(b.get('sensitivity').value,'balanced');
  b.get('sensitivity').value='noise';b.get('sensitivity').onchange();
- assert.equal(saved.sensitivity,'noise');assert.equal(saved.delay,2800);
+ assert.equal(saved.sensitivity,'noise');assert.equal(saved.delay,1500);
  b.get('debug').checked=true;await b.get('talk').onclick();await say(b);
  assert.equal(JSON.parse(b.get('debugData').textContent).vad.mode,3);
  await b.get('discard').onclick();
@@ -375,7 +375,7 @@ async function handsBrowser(){
 const uploads=b=>b.calls.filter(c=>c.path.startsWith('/api/transcribe'));
 async function miss(b,code,status=422){
  b.harness.response=async()=>Response.json({code,error:'test',diagnostics:{rms:.02}},{status});
- await say(b);await b.advance(3500);await b.frame(0);await settle();
+ await say(b);await b.advance(2500);await b.frame(0);await settle();
 }
 test('hands-free thinking keeps mic open without posting silence, timeout releases it',async()=>{
  const b=await handsBrowser();
@@ -428,7 +428,7 @@ test('pause, end, reset and hidden tab cancel pending no-speech recovery',async(
  }
 });
 test('a failed turn cannot renew the original thinking deadline',async()=>{
- const b=await handsBrowser();await b.advance(56000);await miss(b,'EMPTY_TRANSCRIPT');
+ const b=await handsBrowser();await b.advance(57000);await miss(b,'EMPTY_TRANSCRIPT');
  await b.advance(600);assert.equal(b.state(),'PAUSED');assert.equal(uploads(b).length,1);
 });
 test('unexpected 422, HTTP 503 and network failure retain audio and report errors',async()=>{
@@ -437,7 +437,7 @@ test('unexpected 422, HTTP 503 and network failure retain audio and report error
   if(status)await miss(b,status===422?'INVALID_AUDIO':'EMPTY_TRANSCRIPT',status);
   else{
    b.harness.response=async()=>{throw Error('Network');};
-   await say(b);await b.advance(3500);await b.frame(0);
+   await say(b);await b.advance(2500);await b.frame(0);
   }
   assert.equal(b.state(),'ERROR');assert.equal(inspect(b,'turns.length'),1);
   assert.equal(b.tracks.length,1);
@@ -466,7 +466,7 @@ test('wait preference validation and complete speech reset the recovery budget',
  const start=b.get('hands').onclick();await settle();b.utterances[0].onend();await start;
  await miss(b,'EMPTY_TRANSCRIPT');await b.advance(401);
  assert.equal(inspect(b,'capture.wait.failures'),1);
- b.harness.response=null;await say(b);await b.advance(3500);await b.frame(0);
+ b.harness.response=null;await say(b);await b.advance(2500);await b.frame(0);
  b.utterances.at(-1).onend();await settle();
  assert.equal(inspect(b,'capture.wait.failures'),0);
  assert.equal(inspect(b,'capture.wait.until-capture.wait.since'),30000);
@@ -574,7 +574,7 @@ test('measured peaks retain position and silent buffers remain flat',async()=>{
 });
 
 test('legacy countdown migrates once, manual and new presets survive reload',async()=>{
- for(const [delay,expected] of [[800,2800],[1500,3500],[2000,4000],[3000,5000],[0,0],[2800,2800],[3500,3500],[4000,4000],[5000,5000],[999,3500]]){
+ for(const [delay,expected] of [[800,1500],[1500,2500],[2000,4000],[3000,5000],[0,0],[2800,1500],[3500,2500],[4000,4000],[5000,5000],[999,2500]]){
   let json=JSON.stringify({delay,voiceMode:delay===0?'manual':'smart',waitSeconds:120,duration:30});
   const storage={getItem:()=>json,setItem:(_,value)=>json=value};
   for(let i=0;i<2;i++){
@@ -582,18 +582,18 @@ test('legacy countdown migrates once, manual and new presets survive reload',asy
    assert.equal(inspect(b,'prefs.delay'),expected);
    assert.equal(b.get('delay').value,String(expected));
    assert.equal(inspect(b,'prefs.waitSeconds'),120);assert.equal(inspect(b,'prefs.duration'),30);
-   if(delay!==999)assert.equal(JSON.parse(json).delay,expected);
+   assert.equal(JSON.parse(json).delay,expected);assert.equal(JSON.parse(json).schemaVersion,1);
   }
  }
 });
-test('Smart Voice resumes after 2s or 3s and sends once at 3500ms or immediately on click',async()=>{
- for(const pause of [2000,3000,3500,0]){
+test('Smart Voice resumes after 2s or 2.4s and sends once at 2500ms or immediately on click',async()=>{
+ for(const pause of [2000,2400,2500,0]){
   const b=await browser();vad(b);await b.get('talk').onclick();await say(b);
-  assert.equal(inspect(b,'capture.gate.delay'),3500);
+  assert.equal(inspect(b,'capture.gate.delay'),2500);
   if(!pause)await b.get('talk').onclick();
   else{
    await b.advance(pause-16);await b.frame(0);
-   if(pause<3500){
+   if(pause<2500){
     assert.equal(uploads(b).length,0);
     inspect(b,'for(let i=0;i<12;i++)capture.gate.frame(true,performance.now())');
     await b.advance(3600);await b.frame(0);assert.equal(uploads(b).length,0);
@@ -614,5 +614,18 @@ test('auto is usable on first launch, persisted manual sensitivity is never repl
   assert.equal(inspect(b,'!!capture.gate.ambient'),!value||value==='auto');
   await b.get('discard').onclick();
   assert.equal(uploads(b).length,0);
+ }
+});
+
+test('selecting Fast after upgrading Normal persists 1500 across reloads',async()=>{
+ let json=JSON.stringify({delay:1500,sensitivity:'high'});
+ const storage={getItem:()=>json,setItem:(_,v)=>json=v};
+ const b=await browser(storage);vad(b);
+ assert.equal(b.get('delay').value,'2500');
+ b.get('delay').value='1500';b.get('delay').onchange();
+ for(let i=0;i<2;i++){
+  const reloaded=await browser(storage);vad(reloaded);
+  assert.equal(reloaded.get('delay').value,'1500');
+  assert.equal(reloaded.get('sensitivity').value,'high');
  }
 });

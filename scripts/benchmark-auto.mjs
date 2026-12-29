@@ -13,14 +13,21 @@ const decoded=Float32Array.from({length:Math.floor(wav.readUInt32LE(offset-4)/2*
   (_,i)=>wav.readInt16LE(offset+2*Math.floor(i*rate/16000))/32768);
 // Exclude trailing digital silence from the endpoint delay.
 const speech=decoded.subarray(0,decoded.findLastIndex(v=>v!==0)+1);
-function trial(name,gain,profile,seed){
-  const gate=new Endpoint(3500,profile);
+const repeated=new Float32Array(speech.length*2+32000);
+repeated.set(speech);
+repeated.set(speech,speech.length+32000);
+function trial(name,gain,profile,delay,seed){
+  const gate=new Endpoint(delay,profile);
+  const clip=name==='pause2s'?repeated:speech;
   const onset=name==='immediate'?0:32000;
-  const end=onset+(gain?speech.length:0);
+  const end=onset+(gain?clip.length:0);
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1);
   const input=Float32Array.from({length:end+80000},(_,i)=>{
     const t=i/16000;
-    let sample=(speech[i-onset]||0)*gain;
+    let sample=(clip[i-onset]||0)*gain;
+    const since=(i-end)/16000;
+    if(name==='breath' && since>.5 && since<.68)
+      sample+=.012*random()*Math.sin(Math.PI*(since-.5)/.18);
     if(name==='louder')sample+=(t<1?.0001:.004)*Math.sin(2*Math.PI*120*t)+.0001*random();
     if(name==='typing')sample+=.0003*random()+(t%.16<.025?.04*random():0);
     if((name==='after' && i>=end)||name==='fan'||(name==='change'&&t>1))
@@ -39,21 +46,21 @@ function trial(name,gain,profile,seed){
   consume(input);
   return {early:gate.detected<onset/16 || (!gain && gate.detected!=null),
     missed:!!gain && !(gate.detected<=end/16),resets:gate.resets-reset,
-    late:!!gain && !finish,cut:!!gain && finish<end/16,
+    late:!!gain && !finish,cut:!!finish && (!gain || finish<end/16),
     onset:gate.detected-onset/16,delay:finish-end/16};
 }
 const cases=[
  ['quiet',1],['immediate',1],['fan',0],['fan',1],['keys',0],['keys',1],
  ['quiet',.02],['quiet',.005],['fan',.1],['change',1],['after',1],
- ['louder',0],['typing',0],['typing',1]
+ ['louder',0],['typing',0],['typing',1],['breath',1],['pause2s',1]
 ];
-for(const profile of ['balanced','auto']){
+for(const [profile,delay] of [['balanced',2500],['auto',3500],['auto',2500]]){
  const start=performance.now();
  for(const [name,gain] of cases){
-   const rows=Array.from({length:10},(_,i)=>trial(name,gain,profile,42+i));
+   const rows=Array.from({length:10},(_,i)=>trial(name,gain,profile,delay,42+i));
    const sum=k=>rows.reduce((n,r)=>n+Number(r[k]),0);
-   console.log(profile,name,gain,'false',sum('early'),'miss',sum('missed'),'resets',sum('resets'),
-     'late',sum('late'),'cut',sum('cut'),'onset',sum('onset')/10||'-','delay',Math.round(sum('delay')/10)||'-');
+   console.log(profile,delay,name,gain,'falseStart',sum('early'),'miss',sum('missed'),'resets',sum('resets'),
+     'late',sum('late'),'falseEndpoint',sum('cut'),'onset',sum('onset')/10||'-','delay',Math.round(sum('delay')/10)||'-');
  }
  console.log(profile,'ms incl. fixture generation',Math.round(performance.now()-start));
 }

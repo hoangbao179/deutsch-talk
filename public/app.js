@@ -9,17 +9,21 @@ let pending = null, speech = null, state = 'IDLE', voices = [], diagnostics = {}
 let speechEpoch = 0;
 const {languages,levels,scenarios,opener} = globalThis.Lingua;
 const key = 'lingua.preferences';
-const defaultDelay=3500, delays=[0,2800,3500,4000,5000];
+const prefsVersion=1, defaultDelay=2500, delays=[0,1500,2500,4000,5000];
 function preferences() {
   let p;
   try { p = JSON.parse(localStorage.getItem(key)); } catch {}
-  // Old and new presets are disjoint. A reload cannot migrate twice.
-  if([800,1500,2000,3000].includes(p?.delay)){
-    p.delay+=2000;
+  // V2.2.3 and V2.2.4 had no schema version. Preserve the named preset:
+  // unversioned 1500 is Normal, while version 1 uses 1500 for Fast.
+  if(p && typeof p==='object' && !Array.isArray(p) && p.schemaVersion==null){
+    const legacy=new Map([[800,1500],[1500,2500],[2000,4000],[3000,5000],[2800,1500],[3500,2500]]);
+    p.delay=legacy.get(p.delay)??(delays.includes(p.delay)?p.delay:defaultDelay);
+    p.schemaVersion=prefsVersion;
     try { localStorage.setItem(key,JSON.stringify(p)); } catch {}
   }
   const language = typeof p?.language === 'string' && Object.hasOwn(languages,p.language) ? p.language : 'en';
   return {
+    schemaVersion:prefsVersion,
     selection: p?.selection==='auto' || bands(language).some(([id])=>id===p?.selection) ? p.selection :
       available(language).includes(p?.level)?'fixed':'auto',
     onboardingCompleted:p?.onboardingCompleted===true,
