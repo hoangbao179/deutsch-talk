@@ -181,13 +181,20 @@ function initExperience(){
     if(capture?.test)return finishCapture();
     clearSample(); el.sampleStatus.textContent='Đang mở mic…';return startRecording(true);
   };
-  el.sampleAudio.onplay=()=>{stopSpeech();if(state==='SPEAKING')setState('IDLE','');};
+  el.sampleAudio.onplay=()=>{
+    if(capture || hands==='active'){el.sampleAudio.pause();return;}
+    stopSpeech();pauseAudio();el.missAudio.pause();
+    if(state==='SPEAKING')setState('IDLE','');
+  };
   el.waitSeconds.value=String(prefs.waitSeconds);
   el.waitSeconds.onchange=()=>{
     const value=Number(el.waitSeconds.value);
     if([30,60,120].includes(value)){prefs.waitSeconds=value;save();}
   };
-  el.missAudio.onplay=()=>{if(hands==='active' || capture || state==='SPEAKING')el.missAudio.pause();};
+  el.missAudio.onplay=()=>{
+    if(hands==='active' || capture || state==='SPEAKING'){el.missAudio.pause();return;}
+    stopListening();pauseAudio();el.sampleAudio.pause();
+  };
   el.duration.value=String(prefs.duration);
   el.review.checked=prefs.review;
   el.delay.value=String(prefs.voiceMode==='manual'?0:prefs.delay);
@@ -483,27 +490,20 @@ function registerTurn(turn,box){
   box.setAttribute('data-turn',String(turn.turnId));
   box.setAttribute('data-conversation',String(turn.conversationId));
   userTurns.push(turn);
-  const menu=document.createElement('details'), summary=document.createElement('summary');
-  summary.textContent='Thao tác';menu.className='turnMenu';
-  const bar=document.createElement('div');bar.className='turnTools';
-  menu.append(summary,bar);box.append(menu);
-  if(turn.audio)choiceButton(bar,'Nghe lại',()=>turn.audio.play());
-  choiceButton(bar,'Sao chép',async()=>{
-    try{await navigator.clipboard.writeText(draft===turn?turn.editor.value:turn.text);status('Đã sao chép.');}
-    catch{status('Hãy chọn và sao chép nội dung trực tiếp.');}
-  });
-  turn.remove=choiceButton(bar,'Xóa lượt chưa gửi',()=>removeUnsent(turn));
-  turn.undo=choiceButton(bar,'Hoàn tác lượt cuối',()=>undo(turn,false));
-  turn.again=choiceButton(bar,'Nói lại',()=>undo(turn,true));
+  buildMenu(turn);
   updateMenus();
 }
 function updateMenus(){
   for(const turn of userTurns){
+    syncPlayer(turn);
     const last=completed.at(-1)?.turn===turn && turn.conversationId===sessionId;
     turn.remove.hidden=!!turn.sent;
     turn.undo.hidden=turn.again.hidden=!last;
     turn.undo.disabled=turn.again.disabled=!!draft || !!capture || opening || finalizing || working();
     turn.remove.disabled=!!capture || opening || finalizing || (working() && pending?.turn!==turn);
+    turn.remove.hidden ||= turn.remove.disabled;
+    turn.undo.hidden=turn.again.hidden=!last || turn.undo.disabled;
+    turn.more.hidden=[...turn.bar.children].every(button=>button.hidden);
   }
 }
 function forget(list,entry){
@@ -511,6 +511,7 @@ function forget(list,entry){
   if(index>=0)list.splice(index,1);
 }
 function disposeTurn(turn){
+  closeTurnMenu();if(listening?.turn===turn)stopListening();
   turn.deleted=true;
   if(turn.audio){
     turn.audio.pause();turn.audio.removeAttribute('src');turn.audio.load();

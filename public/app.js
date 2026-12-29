@@ -46,6 +46,7 @@ function snapshot() {
 }
 function scrollEnd() { el.feed.scrollTop = el.feed.scrollHeight; }
 function begin() {
+  closeTurnMenu();stopListening();pauseAudio();
   history = [];
   showLearning();topics();
   const {language,scenario} = prefs, level=plan.currentLevel;
@@ -173,7 +174,9 @@ function controls() {
   el.send.disabled = locked; el.transcript.disabled = locked;
   for (const turn of turns) turn.retry.disabled = locked;
   for (const reply of [...replies,greeting]) reply.replay.disabled = locked;
-  experienceControls(locked);updateMenus();renderDebug();
+  experienceControls(locked);
+  for(const reply of replies)if(reply.slow)reply.slow.disabled=reply.replay.disabled;
+  updateMenus();renderDebug();
 }
 function renderDebug() { if (el.debug.checked) el.debugData.textContent = JSON.stringify(diagnostics,null,2); }
 function settings(show = el.settingsPanel.hidden) {
@@ -182,7 +185,8 @@ function settings(show = el.settingsPanel.hidden) {
     clearSample();
   }
   el.settingsPanel.hidden = !show; el.settingsToggle.setAttribute('aria-expanded',String(show)); }
-function stopSpeech() {
+function stopSpeech(owner) {
+  if(listening && listening!==owner)cancelListening();
   ++speechEpoch;
   if (speech) { const old = speech; speech = null; clearTimeout(old.timer); clearTimeout(old.endTimer); old.resolve(false); }
   synth?.cancel();
@@ -202,12 +206,12 @@ function appendBubble(who, label, text = '') {
 }
 function createTurn(blob, session) {
   const box = appendBubble('user','Bạn');
-  const audio = document.createElement('audio'); audio.controls = true; audio.preload = 'metadata';
+  const audio = document.createElement('audio'); audio.preload = 'metadata';
   const url = URL.createObjectURL(blob); audio.src = url; audio.muted = false; audio.defaultMuted = false; audio.volume = 1;
   const transcript = document.createElement('p'); transcript.className = 'turn-transcript'; transcript.textContent = 'Đang chờ nhận diện…';
   const error = document.createElement('p'); error.className = 'turn-error'; error.hidden = true;
   const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'turn-retry'; retry.textContent = 'Nhận diện lại'; retry.disabled = true;
-  box.append(audio,transcript,error,retry);
+  retry.hidden=true;
   const turn = {blob,url,audio,transcript,error,retry,...session.practice,ended:session.ended,conversation,number:turns.length+1,text:'',metadata:{durationMs:Math.round(performance.now()-session.started),bytes:blob.size,mime:blob.type,track:session.trackAtStart,observedPeak:session.observedPeak}};
   turn.wait=session.userSent?null:session.wait;turn.review=session.review;
   if(session.handsFree)turn.metadata.durationMs=Math.round(session.used/16);
@@ -215,16 +219,9 @@ function createTurn(blob, session) {
   if(session.expired){
     const notice=document.createElement('small');notice.textContent='Đã đủ '+session.limit/1000+' giây. Bản thu đã kết thúc.';box.append(notice);
   }
+  box.append(audio,voicePlayer(turn),transcript,error,retry);
   turns.push(turn);registerTurn(turn,box);
   retry.onclick = () => runTurn(turn,turn.retryAI);
-  audio.onplay = () => {
-    audio.muted = false; audio.defaultMuted = false; audio.volume = 1;
-    diagnostics.latestRecording = turn.metadata; renderDebug();
-    if(hands==='active' && state==='SPEAKING')pauseHands();
-    stopSpeech(); pauseAudio(audio);
-    if (capture) void stopConversation('Đã giữ bản thu đang thu để bạn nghe lại audio.');
-    else if (state === 'SPEAKING') setState('IDLE','Đang nghe lại bản thu của bạn.');
-  };
   diagnostics.latestRecording = turn.metadata; renderDebug();
   scrollEnd(); return turn;
 }
@@ -273,7 +270,7 @@ function finalizeCapture(session) {
     turn.transcript.textContent = 'Chưa nhận diện.';
     pauseHands();
     if(session.recordingError)errorFor(turn,session.recordingError);
-    else {turn.error.hidden=false;turn.error.className='hint';turn.error.textContent='Đã giữ bản thu, chưa gửi.';}
+    else compactDraft(turn);
     setState(hands==='paused'?'PAUSED':'IDLE');
   } else {
     setState('IDLE'); void runTurn(turn);
@@ -296,9 +293,11 @@ function finishCapture(session = capture, process = true) {
 async function stopConversation(message = 'Đã dừng. Các bản thu trong hội thoại vẫn được giữ.') {
   pauseHands();
   ++ticket; const op = ++operation; opening = false; stopSpeech();
+  pauseAudio();closeTurnMenu();
   const request = pending;
   if (request) { pending = null; counts.cancelled++; report();
-    if(request.turn?.error){
+    if(request.turn?.audio && !request.turn.sent)compactDraft(request.turn);
+    else if(request.turn?.error){
       request.turn.error.className='hint';request.turn.error.hidden=false;
       request.turn.error.textContent='Đã dừng. Bản thu vẫn được giữ.';
     }
@@ -422,6 +421,8 @@ async function request(path, body, type, op, turn) {
 }
 async function runTurn(turn, aiOnly = false, reviewed=false) {
   if (draft || turn.deleted || opening || capture || finalizing || working() || turn.conversation !== conversation) return;
+  turn.quick?.remove();turn.quick=null;turn.transcript.hidden=false;turn.retry.hidden=true;
+  if(!aiOnly && turn.panel){turn.panel.remove();turn.panel=null;turn.compare.setAttribute('aria-expanded','false');turn.sampleText=undefined;turn.corrected=null;}
   const op = ++operation; stopSpeech();pauseAudio();
   if(!reviewed)timing={};
   if(!turn.attempted && turn.vad?.detected!=null){
@@ -505,11 +506,8 @@ function playLocal(reply,current,ended) {
     }
     task.timer = setTimeout(()=>finish(false),15000);
     const started = performance.now();
-    fetch('/api/tts',{method:'POST',headers:{'X-Demo-Request':'1','Content-Type':'application/json'},
-      body:JSON.stringify({voice:localVoice(),speed:speed(reply.level,'en'),text:reply.text}),signal:controller.signal})
-      .then(async response=>{
-        if (!response.ok) throw Error('TTS HTTP '+response.status);
-        const blob = await response.blob();
+    ttsBlob({voice:localVoice(),speed:reply.rate??speed(reply.level,'en'),text:reply.text},controller,!!reply.job)
+      .then(blob=>{
         if (task.done || !current()) return finish(false);
         timing.synthesis = Math.round(performance.now()-started);
         report();
@@ -518,6 +516,7 @@ function playLocal(reply,current,ended) {
         player.onplaying = ()=>{
           if (!current()) return finish(false);
           playing = true;
+          if(reply.job)highlight(reply.job,'model','Đang phát giọng AI');
           clearTimeout(task.timer);
           task.timer = setTimeout(()=>finish(false),180000);
           markPlayback(ended);
@@ -577,19 +576,21 @@ async function sendToAI(text, practice, op, turn = null) {
   const current = history === practice.history;
   const label = current ? 'Lingua Talk' : 'Thử lại · '+scenarios.find(s => s.id === scenario).name+' · '+languages[language]+' '+level;
   const box = appendBubble('ai',label,data.reply);
+  turn.corrected=null;
   if (scenario !== 'teacher-mode' && data.corrected?.trim() && data.corrected.trim() !== text.trim()) {
     const correction = document.createElement('details'), summary = document.createElement('summary');
     correction.open = false; summary.textContent = 'Gợi ý ngữ pháp';
     const fixed = document.createElement('p'), note = document.createElement('p');
-    fixed.textContent = data.corrected; note.textContent = data.feedback;
+    turn.corrected=data.corrected;fixed.textContent = data.corrected; note.textContent = data.feedback;
     correction.append(summary,fixed,note); box.append(correction);
   }
   const replay = document.createElement('button'); replay.type = 'button'; replay.textContent = 'Nghe lại AI';
   const ttsError = document.createElement('p'); ttsError.className = 'turn-error'; ttsError.hidden = true;
-  box.append(replay,ttsError);
+
   const reply = {text:data.reply,language,level,replay,ttsError,conversation,box,turnId:turn.turnId};
   box.setAttribute('data-turn',String(turn.turnId));
   box.setAttribute('data-conversation',String(turn.conversationId));replies.push(reply);
+  replyActions(reply);
   replay.onclick = () => playAI(reply,operation);
   // Array identity separates retries, even after returning to the same configuration.
   turn.sent=true;
@@ -611,7 +612,7 @@ async function sendToAI(text, practice, op, turn = null) {
 async function playAI(reply, op, ended) {
   if (opening || capture || finalizing || working() || reply.conversation !== conversation) return false;
   if(ended==null)timing.playRequested=performance.now();
-  stopSpeech(); pauseAudio();el.sampleAudio.pause();
+  stopSpeech(reply.job);pauseAudio();el.sampleAudio.pause();el.missAudio.pause();
   const epoch = speechEpoch, current = () => epoch === speechEpoch && op === operation && reply.conversation === conversation;
   if (useKokoro(reply.language)) {
     if (reply.ttsError !== el.voiceStatus) reply.ttsError.hidden = true;
@@ -639,9 +640,9 @@ async function playAI(reply, op, ended) {
       if (op === operation) setState('IDLE','');
       resolve(ok);
     };
-    utterance.voice = voice; utterance.lang = voice.lang; utterance.rate = speed(reply.level,reply.language);
+    utterance.voice = voice; utterance.lang = voice.lang; utterance.rate = reply.rate??speed(reply.level,reply.language);
     current.timer = setTimeout(() => finish(false,'TTS chưa phát. Nhấn Nghe lại AI để thử lại.'),5000);
-    utterance.onstart = () => { if (speech === current) { clearTimeout(current.timer); markPlayback(ended); diagnostics.ttsStartMs = Math.round(performance.now()-started); renderDebug(); current.endTimer = setTimeout(() => finish(false,'TTS chưa báo kết thúc.'),60000); } };
+    utterance.onstart = () => { if (speech === current) { if(reply.job)highlight(reply.job,'model','Đang phát giọng AI');clearTimeout(current.timer); markPlayback(ended); diagnostics.ttsStartMs = Math.round(performance.now()-started); renderDebug(); current.endTimer = setTimeout(() => finish(false,'TTS chưa báo kết thúc.'),60000); } };
     utterance.onend = () => finish(true);
     utterance.onerror = event => {
       if (speech !== current) return;
@@ -668,9 +669,10 @@ async function listMics() {
   el.mic.value = [...el.mic.options].some(option => option.value === selected) ? selected : '';
 }
 async function reset() {
-  clearMiss();hands='off';await stopConversation(); ++conversation;
+  resetSamples();clearMiss();hands='off';await stopConversation(); ++conversation;
   clearSample();draft=null;completed.length=0;userTurns.length=0;counts.cancelled=counts.missed=0;
   for (const turn of turns) { turn.audio.pause(); turn.audio.removeAttribute('src'); turn.audio.load(); URL.revokeObjectURL(turn.url); }
+  for(const turn of turns)turn.deleted=true;
   turns.length = 0; replies.length = 0; el.chat.replaceChildren(); el.welcome.className = ''; timing = {}; begin(); settings(false);
   el.transcript.value = ''; diagnostics = {}; el.metrics.textContent = 'Chưa có số liệu';
   status(''); setState('IDLE');
@@ -707,10 +709,11 @@ el.reloadVoices.onclick = async () => { el.reloadVoices.disabled = true; try { a
 function devicesChanged() { void listMics().catch(() => {}); }
 navigator.mediaDevices?.addEventListener('devicechange',devicesChanged);
 synth?.addEventListener('voiceschanged',refreshVoices);
-document.addEventListener('visibilitychange',() => { if (document.hidden && (capture || opening || hands==='active' || state==='SPEAKING')) void stopConversation('Đã dừng và giữ bản thu khi tab bị ẩn.'); });
+document.addEventListener('visibilitychange',() => { if(document.hidden){closeTurnMenu();stopListening();pauseAudio();el.sampleAudio.pause();el.missAudio.pause();} if (document.hidden && (capture || opening || hands==='active' || state==='SPEAKING')) void stopConversation('Đã dừng và giữ bản thu khi tab bị ẩn.'); });
 window.addEventListener('pagehide',event => {
+  closeTurnMenu();pauseAudio();el.sampleAudio.pause();el.missAudio.pause();
   if (event.persisted) { void stopConversation(); return; }
-  cancelRecovery();clearMiss();clearSample();++conversation; ++ticket; ++operation; stopSpeech(); pending?.controller.abort();
+  resetSamples();cancelRecovery();clearMiss();clearSample();++conversation; ++ticket; ++operation; stopSpeech(); pending?.controller.abort();
   if (capture) { if (capture.recorder.state !== 'inactive') { try { capture.recorder.stop(); } catch {} } cleanupCapture(capture); }
   for (const turn of turns) URL.revokeObjectURL(turn.url);
   navigator.mediaDevices?.removeEventListener('devicechange',devicesChanged); synth?.removeEventListener('voiceschanged',refreshVoices);

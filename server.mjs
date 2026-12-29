@@ -16,6 +16,7 @@ const files = {
   '/mic-test':['mic-test.html','text/html; charset=utf-8'],
   '/mic-check.js':['mic-check.js','text/javascript; charset=utf-8'],
   '/':['index.html','text/html; charset=utf-8'],
+  '/player.js':['player.js','text/javascript; charset=utf-8'],
   '/app.js':['app.js','text/javascript; charset=utf-8'],
   '/audio-core.js':['audio-core.js','text/javascript; charset=utf-8'],
   '/pcm-worklet.js':['pcm-worklet.js','text/javascript; charset=utf-8'],

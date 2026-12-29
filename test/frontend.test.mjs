@@ -2,14 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const sources=await Promise.all(['catalog.js','audio-core.js','conversation.js','experience.js','app.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
+const sources=await Promise.all(['catalog.js','audio-core.js','conversation.js','player.js','experience.js','app.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
 const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve();};
 async function browser(localStorage={getItem:()=>'{"language":"de"}',setItem(){}}){
  const elements=new Map(),tracks=[],constraints=[],calls=[],recorders=[],contexts=[],worklets=[],utterances=[],revoked=[],createdWhileLive=[];
  let now=0,serial=0,amplitude=0;const timers=new Map(),frames=new Map();
  function element(id=''){
   const values={level:'A1',language:'de',mode:'auto',threshold:'-42',silence:'1800'};
-  return {id,value:values[id]||'',checked:['autoplay','autosend','previewFirst','micProcessing'].includes(id),disabled:false,textContent:'',children:[],options:[],width:800,height:110,hidden:false,
+  return {id,paused:true,value:values[id]||'',checked:['autoplay','autosend','previewFirst','micProcessing'].includes(id),disabled:false,textContent:'',children:[],options:[],width:800,height:110,hidden:false,
    append(...xs){for(const x of xs)if(typeof x==='object')x.parent=this;this.children.push(...xs);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},replaceChildren(...xs){this.children=xs;this.options=xs;},add(x){this.options.push(x);},get length(){return this.options.length;},
    setAttribute(key,value){this[key]=value;},focus(){this.focused=true;},pause(){this.paused=true;},load(){},removeAttribute(key){delete this[key];},async play(){this.paused=false;this.onplay?.();},getContext(){return {clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};}};
  }
@@ -47,9 +47,9 @@ test('two mic presses publish complete audio before cleanup/upload and auto-run 
  const b=await browser();b.get('autoplay').checked=false;b.get('mic').value='selected-mic';
  await b.get('talk').onclick();await b.frame(.02);assert.equal(b.state(),'RECORDING');assert.equal(b.constraints[0].audio.deviceId.exact,'selected-mic');
  b.recorders[0].ondataavailable({data:new Blob(['first-'])});
- let playerExisted=false,trackReleased=false;b.harness.response=async(path)=>{if(path.startsWith('/api/transcribe')){playerExisted=b.get('chat').children[0]?.children.some(x=>x.controls===true);trackReleased=b.tracks[0].stops===1;return Response.json({text:'Ich lerne Deutsch.',ms:20,diagnostics:{rms:.02}});}return Response.json({reply:'Was lernst du?',corrected:'Ich lerne Deutsch.',feedback:'Đúng.',ms:30});};
+ let playerExisted=false,trackReleased=false;b.harness.response=async(path)=>{if(path.startsWith('/api/transcribe')){playerExisted=b.get('chat').children[0]?.children.some(x=>x.className==='voiceRow');trackReleased=b.tracks[0].stops===1;return Response.json({text:'Ich lerne Deutsch.',ms:20,diagnostics:{rms:.02}});}return Response.json({reply:'Was lernst du?',corrected:'Ich lerne Deutsch.',feedback:'Đúng.',ms:30});};
  await b.get('talk').onclick();await settle();const turn=vm.runInContext('turns[0]',b.context);
- assert.equal(await turn.blob.text(),'first-audio');assert.equal(playerExisted,true);assert.equal(trackReleased,true);assert.equal(b.createdWhileLive[0],true);assert.equal(turn.transcript.textContent,'Ich lerne Deutsch.');assert.equal(turn.audio.src,turn.url);turn.audio.muted=true;turn.audio.volume=0;await turn.audio.play();assert.equal(turn.audio.muted,false);assert.equal(turn.audio.volume,1);
+ assert.equal(await turn.blob.text(),'first-audio');assert.equal(playerExisted,true);assert.equal(trackReleased,true);assert.equal(b.createdWhileLive[0],true);assert.equal(turn.transcript.textContent,'Ich lerne Deutsch.');assert.equal(turn.audio.src,turn.url);turn.audio.muted=true;turn.audio.volume=0;await turn.play.onclick();assert.equal(turn.audio.muted,false);assert.equal(turn.audio.volume,1);
  assert.equal(b.calls.filter(x=>x.path.startsWith('/api/transcribe')).length,1);assert.equal(b.calls.filter(x=>x.path==='/api/chat').length,1);assert.equal(b.worklets.length,0);assert.equal(b.state(),'IDLE');
 });
 test('recordings from several turns keep independent URLs across next recording, language switch and stop',async()=>{
@@ -61,7 +61,7 @@ test('recordings from several turns keep independent URLs across next recording,
 });
 test('Stop while recording waits for final data and keeps a player with retry instead of discarding',async()=>{
  const b=await browser();await b.get('talk').onclick();const stop=b.get('cancel').onclick();await b.recorders[0].done;await stop;
- const turn=vm.runInContext('turns[0]',b.context);assert.ok(turn.blob.size>0);assert.equal(turn.audio.controls,true);assert.equal(turn.error.hidden,false);assert.equal(turn.retry.disabled,false);assert.equal(b.calls.filter(x=>x.path.startsWith('/api/transcribe')).length,0);assert.equal(b.revoked.length,0);
+ const turn=vm.runInContext('turns[0]',b.context);assert.ok(turn.blob.size>0);assert.equal(turn.audio.controls,false);assert.equal(turn.audio.hidden,true);assert.ok(turn.play);assert.equal(turn.error.hidden,false);assert.equal(turn.retry.disabled,false);assert.equal(b.calls.filter(x=>x.path.startsWith('/api/transcribe')).length,0);assert.equal(b.revoked.length,0);
 });
 test('Whisper empty/error and Ollama failure remain attached to the original audio and can retry',async()=>{
  for(const failure of ['empty','timeout','llm']){
@@ -471,4 +471,104 @@ test('wait preference validation and complete speech reset the recovery budget',
  assert.equal(inspect(b,'capture.wait.failures'),0);
  assert.equal(inspect(b,'capture.wait.until-capture.wait.since'),30000);
  await b.get('endHands').onclick();
+});
+
+async function message(language='de'){
+ const b=await browser({getItem:()=>JSON.stringify({language,level:'A1',autoplay:false}),setItem(){}});
+ voices(b);b.get('autoplay').checked=false;
+ await b.get('talk').onclick();await b.advance(2300);await b.get('talk').onclick();await settle();
+ const t=inspect(b,'turns[0]');t.compare.onclick();
+ return {b,t};
+}
+test('voice player handles unknown metadata, seek, pause, resume, replay and competing recordings',async()=>{
+ const {b,t}=await message();
+ assert.equal(t.peaks,undefined); // No OfflineAudioContext: usable slider remains.
+ t.audio.duration=Infinity;t.paint();t.seek.value=500;t.seek.oninput();
+ assert.equal(t.audio.currentTime,t.metadata.durationMs/2000);
+ await t.play.onclick();assert.equal(t.audio.paused,false);
+ await t.play.onclick();assert.equal(t.audio.paused,true);
+ await t.play.onclick();assert.equal(t.audio.currentTime,1.15);
+ t.audio.ended=true;t.audio.onended();await t.play.onclick();assert.equal(t.audio.currentTime,0);
+ await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ const second=inspect(b,'turns[1]');await t.mine.onclick();await second.play.onclick();
+ assert.ok(t.audio.paused);assert.equal(second.audio.paused,false);
+ await b.get('reset').onclick();assert.equal(b.revoked.length,2);
+});
+test('comparison waits for actual ended + 500ms, isolates corrections, rate and original language',async()=>{
+ const {b,t}=await message();const count=b.calls.length;
+ const history=inspect(b,'history');const original=t.text;
+ b.get('language').value='en';b.get('language').onchange();
+ t.sampleInput.value='Wie geht es dir?';t.sampleInput.oninput();t.sampleSpeed.value='0.85';
+ await t.both.onclick();await b.advance(3000);assert.equal(b.utterances.length,0);
+ t.audio.onended();await b.advance(499);assert.equal(b.utterances.length,0);
+ await b.advance(1);const u=b.utterances[0];assert.equal(u.lang,'de-DE');assert.equal(u.rate,.85);
+ assert.equal(u.text,'Wie geht es dir?');assert.equal(t.text,original);
+ assert.equal(history[0].user,original);assert.equal(b.calls.length,count);
+ u.onend();await settle();assert.equal(inspect(b,'listening'),null);
+ t.sampleInput.value=' ';t.sampleInput.oninput();assert.equal(t.model.disabled,true);
+});
+test('cancel comparison during gap via stop, mic, reset or hidden tab',async()=>{
+ for(const action of ['stop','talk','reset','hidden']){
+  const {b,t}=await message();await t.both.onclick();t.audio.onended();
+  if(action==='stop')t.stopSample.onclick();
+  else if(action==='hidden'){b.context.document.hidden=true;b.context.document.visibilitychange();}
+  else await b.get(action).onclick();
+  await b.advance(700);assert.equal(b.utterances.length,0);assert.equal(inspect(b,'listening'),null);
+ }
+});
+test('comparing while waiting releases hands-free and never reopens mic',async()=>{
+ const {b,t}=await message();vad(b);
+ const start=b.get('hands').onclick();await settle();b.utterances.at(-1).onend();await start;
+ assert.equal(b.state(),'WAITING_FOR_SPEECH');await t.both.onclick();
+ assert.equal(b.tracks.at(-1).stops,1);assert.equal(inspect(b,'hands'),'paused');
+ t.audio.onended();await b.advance(500);b.utterances.at(-1).onend();await b.advance(2500);
+ assert.equal(b.get('resume').hidden,false);assert.equal(b.tracks.length,2);
+});
+test('Kokoro comparison caches by text, speed and voice, cancels stale playback and falls back',async()=>{
+ const {b,t}=await message('en');const players=[],requests=[];
+ b.context.Audio=class{
+  constructor(){players.push(this);}
+  play(){this.onplaying();return Promise.resolve();}
+  pause(){}removeAttribute(){}load(){}
+ };
+ inspect(b,"kokoroVoices=['af_heart','bf_emma'];prefs.engine='kokoro';prefs.kokoro='af_heart'");
+ b.harness.response=async(_,opts)=>{requests.push(JSON.parse(opts.body));return {ok:true,blob:async()=>new Blob(['wav'])};};
+ const play=async()=>{const p=t.model.onclick();await settle();players.at(-1).onended();await p;};
+ await play();await play();assert.equal(requests.length,1);
+ t.sampleSpeed.value='1.15';await play();assert.equal(requests[1].speed,1.15);
+ inspect(b,"prefs.kokoro='bf_emma'");await play();assert.equal(requests[2].voice,'bf_emma');
+ t.sampleInput.value='A new phrase';t.sampleInput.oninput();
+ let release;b.harness.response=()=>new Promise(r=>release=r);
+ const pending=t.model.onclick();await settle();t.stopSample.onclick();release(new Response('late'));await pending;
+ assert.equal(players.length,4);assert.equal(b.revoked.length,4);
+ b.harness.response=async()=>new Response('',{status:503});
+ const fallback=t.model.onclick();await settle();assert.equal(b.utterances.at(-1).text,'A new phrase');
+ b.utterances.at(-1).onend();await fallback;
+ await b.get('reset').onclick();assert.equal(inspect(b,'sampleBytes'),0);
+});
+test('sample cache coalesces concurrent requests, bounds bytes and splits long sentences',async()=>{
+ const b=await browser();let calls=0;
+ b.harness.response=async()=>{calls++;return {ok:true,blob:async()=>({size:14*1024*1024})};};
+ await inspect(b,"Promise.all([1,2].map(()=>ttsBlob({voice:'af_heart',speed:1,text:'one'},new AbortController(),true)))");
+ assert.equal(calls,1);
+ await inspect(b,"ttsBlob({voice:'af_heart',speed:1,text:'two'},new AbortController(),true)");
+ assert.equal(inspect(b,'sampleCache.size'),1);
+ assert.ok(inspect(b,"splitSample('One. '+ 'word '.repeat(195)).every(x=>x.length<=600)"));
+});
+
+test('compact draft sends STT once, successful turns hide retry and slow reading preserves settings',async()=>{
+ const b=await browser();voices(b);b.get('autoplay').checked=false;
+ await b.get('talk').onclick();await b.get('cancel').onclick();
+ const t=inspect(b,'turns[0]');assert.ok(t.quick);assert.equal(t.retry.hidden,true);
+ await t.quick.children[0].onclick();assert.equal(uploads(b).length,1);
+ assert.equal(t.quick,null);assert.equal(t.retry.hidden,true);
+ const rate=inspect(b,'prefs.rate'),count=b.calls.length;
+ const play=inspect(b,'replies[0].slow.onclick()');await settle();
+ assert.ok(b.utterances[0].rate<=.8);b.utterances[0].onend();await play;
+ assert.equal(inspect(b,'prefs.rate'),rate);assert.equal(b.calls.length,count);
+});
+test('measured peaks retain position and silent buffers remain flat',async()=>{
+ const b=await browser();
+ assert.deepEqual(Array.from(inspect(b,'audioPeaks({getChannelData:()=>[0,0,-1,0,.25,0]},3)')),[0,1,.5]);
+ assert.deepEqual(Array.from(inspect(b,'audioPeaks({getChannelData:()=>[0,0]},2)')),[0,0]);
 });

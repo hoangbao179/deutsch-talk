@@ -1,4 +1,13 @@
-# Luyện nói với Lingua Talk V2.2
+# Luyện nói với Lingua Talk V2.2.3
+
+## Tin nhắn thoại và nghe đối chiếu
+
+- Nhấn nút tròn để phát hoặc tạm dừng. Chạm, kéo hoặc dùng phím mũi tên trên thanh sóng để tua. Trình duyệt giải mã bản thu một lần, giữ 84 giá trị đỉnh trong RAM. Nếu không giải mã được sóng, thanh tua thông thường vẫn hoạt động với định dạng trình duyệt phát được.
+- Mở **Nghe đối chiếu** dưới câu của bạn. **Giọng của tôi** phát bản gốc, **Giọng AI** đọc văn bản trong ô. Nút **Nghe đối chiếu** trong bảng phát bản gốc, đợi phát xong, nghỉ 0,5 giây rồi đọc mẫu. Có thể dừng bất cứ lúc nào. Đây là công cụ tự nghe, không chấm điểm.
+- **Sửa** chỉ thay đổi câu đọc mẫu. **Câu gốc** khôi phục lời của tin nhắn. **Câu đã sửa ngữ pháp** xuất hiện nếu AI có gợi ý khác. Tối đa 1.000 ký tự, mỗi phần TTS tối đa 600 ký tự. Chọn 0,75× / 0,85× / 1,0× / 1,15× độc lập với hội thoại. Bản thu luôn phát ở tốc độ gốc.
+- Tiếng Anh dùng giọng Kokoro đã chọn hoặc giọng trình duyệt. Tiếng Đức dùng giọng trình duyệt. Mỗi tin giữ ngôn ngữ khi gửi. Chỉ khi bạn yêu cầu nghe mẫu, Kokoro mới tạo audio mẫu. Cache LRU tối đa 24 MiB trong tab theo engine, ngôn ngữ, câu, giọng và tốc độ. Xóa hội thoại để xóa cache.
+- Khi đang chờ nói ở chế độ rảnh tay, nghe lại sẽ tạm dừng mic. Nhấn **Tiếp tục** khi muốn luyện tiếp. Hoàn tất ghi âm trước khi nghe đối chiếu.
+- Menu **⋯** có các thao tác phù hợp từng lượt. Nhấn Escape để đóng. Với bản nháp chưa nhận diện, **Gửi** chạy Whisper trước khi hỏi AI. Dưới câu AI, **Đọc chậm** chỉ thay đổi tốc độ cho lần phát đó.
 
 ## Bắt đầu
 

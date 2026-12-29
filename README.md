@@ -1,6 +1,6 @@
-# Lingua Talk V2.2
+# Lingua Talk V2.2.3
 
-[Hướng dẫn V2.2](GUIDE-V2.2.md) · Thiết lập lần đầu, tự điều chỉnh độ khó, Smart Voice, duyệt lời nói và luyện rảnh tay.
+[Hướng dẫn V2.2](GUIDE-V2.2.md) · Tin nhắn thoại, nghe đối chiếu, Smart Voice và luyện rảnh tay.
 
 Ứng dụng luyện hội thoại tiếng Đức hoặc tiếng Anh theo lượt: microphone → faster-whisper Small CPU INT8 → Qwen3 qua Ollama hoặc LM Studio → Kokoro CPU hoặc SpeechSynthesis theo ngôn ngữ đã chọn. Frontend HTML/CSS/JavaScript, backend Node.js, không database và không cần npm install.
 
@@ -117,7 +117,7 @@ Mặc định `de` và `free-talk` nếu bỏ qua hai trường tương ứng. C
 Mở [Lingua Talk local](http://localhost:31789), hoặc dùng link ngrok đang chạy. Chọn **Đức / Anh** rồi thử:
 
 1. Nhấn **microphone lớn** lần đầu và nói.
-2. Chờ hết khoảng lặng hoặc nhấn **Xong** để kết thúc. Audio player xuất hiện ngay trong bubble của bạn; nhấn Play để nghe bản thu.
+2. Chờ hết khoảng lặng hoặc nhấn **Xong** để kết thúc. Audio player xuất hiện ngay trong bubble của bạn; nhấn nút phát để nghe, kéo trên sóng âm để tua. Khi có lời nhận diện, chọn **Nghe đối chiếu** để nghe bản thu rồi giọng mẫu.
 3. Whisper tự nhận diện và đặt transcript dưới player; Qwen trả lời rồi engine đã chọn phát giọng AI. Hệ thống chờ bạn nhấn mic cho lượt kế tiếp.
 
 Smart Voice dùng WebRTC VAD trong trình duyệt. Chọn Thủ công để tự dừng từng lượt hoặc dùng chế độ rảnh tay để mic mở sau khi AI đọc xong. **Nhập text** mở ô nhập dự phòng; Cài đặt có **Hủy xử lý hiện tại · giữ bản thu** nếu cần hủy request hoặc dừng giọng AI.
