@@ -15,7 +15,7 @@ export function localURL(value, fallback) {
 }
 
 export function configuration(env = process.env) {
-  if (env.AI_PROFILE==='BALANCED') env={...env,LLM_PROVIDER:'lmstudio',LMSTUDIO_MODEL:'qwen3-8b',AI_MAX_CONTEXT:32768,AI_IDLE_TTL_SECONDS:300};
+  if (env.AI_PROFILE==='BALANCED') env={...env,LLM_PROVIDER:'lmstudio',LMSTUDIO_MODEL:'qwen3-8b',AI_MAX_CONTEXT:8192,AI_IDLE_TTL_SECONDS:300};
   else if (env.AI_PROFILE==='ECO') env={...env,LLM_PROVIDER:'ollama',OLLAMA_MODEL:'qwen3:4b',AI_MAX_CONTEXT:2048,AI_IDLE_TTL_SECONDS:60};
   else if (env.AI_PROFILE) throw Error('Invalid AI_PROFILE');
   const name = env.LLM_PROVIDER || 'ollama';

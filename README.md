@@ -58,7 +58,7 @@ Máy triển khai V2.2.6 dùng `AI_PROFILE=BALANCED` trong `.env` local. Biến 
 | Profile | Provider | Context | TTL khi rảnh | Tiếng Anh |
 | --- | --- | ---: | ---: | --- |
 | ECO | Ollama qwen3:4b | 2048 | 60 giây | Kokoro CPU nếu có |
-| BALANCED | LM Studio qwen3-8b Q4_K_M | 32768 | 300 giây | Kokoro CPU |
+| BALANCED | LM Studio qwen3-8b Q4_K_M | 8192 | 300 giây | Kokoro CPU |
 
 Để `AI_PROFILE=` trống nếu muốn đặt riêng `LLM_PROVIDER=ollama` hoặc `LLM_PROVIDER=lmstudio`, model và giới hạn token. Context tối đa 32.768 cho LM Studio và 4.096 cho Ollama. Cả hai dùng JSON schema, tối đa một lượt AI đang xử lý và cùng thời hạn cho lần thử lại. Giá trị chưa đo được để trống. LM Studio qua OpenAI-compatible không nhất thiết trả thời gian sinh token.
 

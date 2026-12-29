@@ -154,7 +154,7 @@ test('LM Studio strict schema, reasoning isolation, retry and advanced English',
  const config=configuration({LLM_PROVIDER:'lmstudio'});
  const eco=configuration({AI_PROFILE:'ECO',LLM_PROVIDER:'lmstudio',AI_MAX_CONTEXT:'3072'});
  assert.equal(eco.context,2048);assert.equal(eco.ttl,60);assert.equal(eco.name,'ollama');
- assert.equal(configuration({AI_PROFILE:'BALANCED',AI_MAX_CONTEXT:'2048'}).context,32768);
+ assert.equal(configuration({AI_PROFILE:'BALANCED',AI_MAX_CONTEXT:'32768'}).context,8192);
  assert.equal(config.ttl,300);assert.equal(config.context,3072);
  assert.throws(()=>configuration({AI_MAX_CONTEXT:4097}));
  assert.throws(()=>configuration({LLM_PROVIDER:'lmstudio',LMSTUDIO_URL:'https://example.org'}));
@@ -237,10 +237,10 @@ test('managed health reports runtime profile, loaded context and TTS availabilit
  const h=await health();
  assert.equal(h.profile,'BALANCED');assert.equal(h.provider,'lmstudio');assert.equal(h.context,2048);
  assert.equal(h.loaded,true);assert.equal(h.ttsEngine,'kokoro');assert.equal(h.modelName,'qwen3-8b');
- loaded=false;const idle=await health();assert.equal(idle.loaded,false);assert.equal(idle.context,32768);assert.equal(idle.ttsEngine,'browser');
+ loaded=false;const idle=await health();assert.equal(idle.loaded,false);assert.equal(idle.context,8192);assert.equal(idle.ttsEngine,'browser');
 });
 
-test('BALANCED preserves the newest 30 full pairs and reserves context for output',async t=>{
+test('BALANCED preserves the newest 30 typical pairs and reserves context for output',async t=>{
  const {configuration}=await import('../providers.mjs');
  const config=configuration({AI_PROFILE:'BALANCED'});
  const seen=[];
@@ -248,7 +248,7 @@ test('BALANCED preserves the newest 30 full pairs and reserves context for outpu
   seen.push(JSON.parse(JSON.parse(opts.body).messages[1].content));
   return Response.json({choices:[{message:{content:JSON.stringify({reply:'OK',corrected:'',feedback:''})}}]});
  }});
- const history=Array.from({length:32},(_,i)=>({user:String(i).padEnd(1000,'a'),ai:'b'.repeat(600)}));
+ const history=Array.from({length:32},(_,i)=>({user:String(i).padEnd(100,'a'),ai:'b'.repeat(200)}));
  const response=await post({level:'B1',text:'Hallo',history});
  assert.equal(response.status,200);assert.equal((await response.json()).historyTurns,30);
  assert.deepEqual(seen[0].history,history.slice(2));

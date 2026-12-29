@@ -47,7 +47,7 @@ Nếu không nhận diện được, hãy nói lại sau thông báo nhẹ. Mỗ
 
 ## AI nhớ được bao nhiêu lượt?
 
-Với BALANCED, mỗi câu mới có thể dùng 30 cặp hỏi đáp gần nhất trong cửa sổ 32.768 token. Xem số cặp thực sự đã gửi trong Developer Settings. Câu quá dài có thể khiến các cặp cũ nhất bị loại sớm. Tạm dừng rảnh tay vẫn giữ lịch sử. Tải lại trang, đổi bài hoặc bắt đầu hội thoại mới sẽ xóa ngữ cảnh đang dùng.
+Với BALANCED, mỗi câu mới có thể dùng 30 cặp hỏi đáp gần nhất trong cửa sổ 8.192 token. Xem số cặp thực sự đã gửi trong Developer Settings. Câu quá dài có thể khiến các cặp cũ nhất bị loại sớm. Tạm dừng rảnh tay vẫn giữ lịch sử. Tải lại trang, đổi bài hoặc bắt đầu hội thoại mới sẽ xóa ngữ cảnh đang dùng.
 
 ## Độ khó
 

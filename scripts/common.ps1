@@ -12,7 +12,7 @@ function Read-Config {
     if ($config.AI_PROFILE) {
         switch ($config.AI_PROFILE) {
             'ECO' { $config.LLM_PROVIDER='ollama'; $config.OLLAMA_MODEL='qwen3:4b'; $config.AI_MAX_CONTEXT=2048; $config.AI_IDLE_TTL_SECONDS=60 }
-            'BALANCED' { $config.LLM_PROVIDER='lmstudio'; $config.LMSTUDIO_MODEL='qwen3-8b'; $config.AI_MAX_CONTEXT=32768; $config.AI_IDLE_TTL_SECONDS=300 }
+            'BALANCED' { $config.LLM_PROVIDER='lmstudio'; $config.LMSTUDIO_MODEL='qwen3-8b'; $config.AI_MAX_CONTEXT=8192; $config.AI_IDLE_TTL_SECONDS=300 }
             default { throw 'AI_PROFILE must be ECO or BALANCED.' }
         }
     }
