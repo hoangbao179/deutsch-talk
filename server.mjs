@@ -148,8 +148,10 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       if(aid!==undefined && (!freeTalk || !['ideas','words'].includes(aid)))throw fail(400,'Gợi ý không hợp lệ.');
       if(input.topic!==undefined && (typeof input.topic!=='string'||input.topic.length>300))throw fail(400,'Chủ đề không hợp lệ.');
       const stuck=/\b(no idea|don.t know (what|how)|nothing to (say|talk)|keine ahnung|weiß nicht|weiss nicht)\b/i.test(input.text);
+      const share=freeTalk && !stuck && Array.isArray(input.history) &&
+        /[?？]/.test(input.history.at(-1)?.ai||'') && (!/[?？]/.test(input.text) || /^(what about you|how about you|und du)\s*\?/i.test(input.text.trim()));
       const lead=stuck?'The learner is stuck NOW. Set up a playful imaginary situation, share your choice and why, then offer a simple either-or choice. Do not ask them to pick a topic.':
-        Array.isArray(input.history) && /[?？]/.test(input.history.at(-1)?.ai||'')?'Your last turn asked a question. This time finish with a statement. Avoid repeating any previous question.':'';
+        share?'Answer in first person about the same activity as the last exchange. Describe a specific detail and why you like or dislike it. Use statements only.':'';
       const style=`Stay on the current subject. Resolve short replies like "What about you?" using the last exchange. Respond like a friend, with a specific detail or a little story, not a generic compliment. If the learner is stuck or repeatedly gives short answers, take the lead: imagine a concrete situation, give your own example, then offer two easy choices. When a topic fades, bridge to a related idea. Vary your rhythm. After asking a question, usually contribute a thought instead of asking another. Keep your preferences consistent. A new topic prompt in the data takes priority over the opener. ${levelConfig.currentLevel.startsWith('A')?'Use simple sentences.':'Usually give 3 connected sentences including an example and a reason, with at least 25 words.'} ${lead}`;
       const system=session.system+(freeTalk?'\nIMPORTANT: '+style:'')+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
         (input.text.length>450?'\nFor long input leave corrected empty and respond concisely.':'');
@@ -173,6 +175,8 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         if(!items || items.some(t=>!t || t.length>300 || /<\/?think/i.test(t)))throw fail(502,'Chưa tạo được gợi ý. Hãy thử lại.');
         return json(res,200,{items});
       }
+      const responseFormat=share && lm ? {...format,properties:{...format.properties,
+        reply:{type:'string',description:'Share a related experience in statements only.',pattern:'^[^?？]+$'}}} : format;
       let data,out;
       // Retry malformed output once, within the same queue slot and request deadline.
       for(let attempt=0;attempt<2;attempt++){
@@ -181,7 +185,8 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         out=null;
         try{
           data=await complete({...config,model},fetcher,[{role:'system',content:instruction},
-            {role:'user',content:JSON.stringify({history,topic:freeTalk?input.topic:undefined,utterance:input.text.trim()})}],format,attempt?0:freeTalk ? .65 : .3,controller.signal);
+            {role:'user',content:JSON.stringify({history,topic:freeTalk?input.topic:undefined,utterance:input.text.trim(),
+              responseStyle:freeTalk && lead?lead:undefined})}],responseFormat,attempt?0:freeTalk ? .65 : .3,controller.signal);
           out=JSON.parse(data.content??'null');
         }catch(error){if(!(error instanceof SyntaxError))throw error;}
         if(out&&['reply','corrected','feedback'].every(k=>typeof out[k]==='string'&&!/<\/?think\b/i.test(out[k]))&&out.reply.trim())break;
