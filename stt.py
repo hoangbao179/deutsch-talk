@@ -1,4 +1,4 @@
-"""Local-only German STT. The model is downloaded on first startup."""
+"""Local-only multilingual STT. The model is downloaded on first startup."""
 import io
 import json
 import os
@@ -33,6 +33,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/transcribe":
             return self.send_json(404, {"error": "Not found"})
         try:
+            language = self.headers.get("X-Language", "de")
+            if language not in ("de", "en") or len(self.headers.get_all("X-Language", [])) > 1:
+                return self.send_json(400, {"error": "Invalid language"})
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self.send_json(400, {"error": "Invalid length"})
@@ -47,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
             audio = decode_audio(io.BytesIO(raw), sampling_rate=16000)
             if not 0 < len(audio) <= 16000 * 30:
                 return self.send_json(400, {"error": "Audio must be under 30 seconds"})
-            segments, _ = model.transcribe(audio, language="de", beam_size=1, vad_filter=True, condition_on_previous_text=False)
+            segments, _ = model.transcribe(audio, language=language, beam_size=1, vad_filter=True, condition_on_previous_text=False)
             text = " ".join(s.text.strip() for s in segments).strip()
             self.send_json(200, {"text": text, "ms": round((time.perf_counter()-start)*1000)})
         except Exception:
