@@ -265,3 +265,4 @@ dialog button small{display:block;font-weight:400;color:var(--muted);margin-top:
 .comparePanel{scroll-margin-block:12px}
 .sampleState:empty{display:none}
 @media(max-width:500px){.bubble .sampleActions button{min-height:40px}.sampleTools button{min-height:36px}}
+#model{display:block;white-space:pre-line;overflow-wrap:anywhere}

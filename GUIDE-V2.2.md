@@ -1,4 +1,4 @@
-# Luyện nói với Lingua Talk V2.2.3
+# Luyện nói với Lingua Talk V2.2.4
 
 ## Tin nhắn thoại và nghe đối chiếu
 
@@ -13,11 +13,11 @@
 
 1. Chọn tiếng Đức hoặc tiếng Anh. Nếu chưa rõ trình độ, chọn tự động. Bạn cũng có thể chọn khoảng hai bậc liền nhau hoặc đặt một bậc cố định trong phần nâng cao.
 2. Cho phép dùng mic khi sẵn sàng. Chọn thiết bị, nói thử 5 giây và nghe lại. Bản thử ở trong tab và không gửi cho Whisper. Nếu chưa tiện nói, bỏ qua để nhập chữ.
-3. Chọn tình huống. Nghe câu mở đầu rồi nhấn mic. Nói tiếp khi thanh chờ đang chạy để giữ lượt. Nhấn **Xong** để kết thúc ngay, **Thu lại** để nói lại từ đầu hoặc **Hủy** để bỏ lượt.
+3. Chọn tình huống. Nghe câu mở đầu rồi nhấn mic. Nói tiếp khi thanh chờ đang chạy để giữ lượt. Nhấn **Gửi** để kết thúc ngay, **Thu lại** để nói lại từ đầu hoặc **Hủy** để bỏ lượt.
 
 ## Giữ nhịp trò chuyện
 
-- Trong Cài đặt, chọn chờ 0,8 / 1,5 / 2 / 3 giây hoặc Thủ công. Nếu thường ngập ngừng, thử 3 giây. Khi không tải được bộ phát hiện giọng, hãy dùng nút dừng thủ công.
+- Trong Cài đặt, chọn chờ 2,8 / 3,5 (mặc định) / 4 / 5 giây hoặc Thủ công. V2.2.4 chuyển mỗi mức cũ sang mức tương ứng dài hơn 2 giây đúng một lần. Nhấn **Gửi** để kết thúc ngay. Khi không tải được bộ phát hiện giọng, hãy dùng nút dừng thủ công.
 - Một thanh hiển thị thời lượng thu tối đa 30, 60 hoặc 120 giây. Thanh thứ hai chỉ xuất hiện lúc chờ nói tiếp. V2.2.1 mặc định dùng **Cân bằng**. Chọn **Cao** nếu nói nhỏ hoặc ngập ngừng, **Chống ồn** nếu có quạt. Chống ồn có thể bỏ sót giọng nhỏ. Độ nhạy độc lập với thời gian chờ.
 
   | Độ nhạy | WebRTC mode | Bắt đầu | Xác nhận im lặng | Nói tiếp |

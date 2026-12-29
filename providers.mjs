@@ -28,7 +28,7 @@ export function configuration(env = process.env) {
   const output = Number(env.AI_MAX_OUTPUT_TOKENS || 256);
   if (![ttl,context,output].every(Number.isInteger) || ttl<1 || ttl>86400 || context<1024 ||
       context>4096 || output<64 || output>1024) throw Error('Invalid AI limits');
-  return {name,lm,model,url,ttl,context,output,managed:lm && env.LINGUA_MANAGED === '1'};
+  return {name,lm,model,url,ttl,context,output,profile:env.AI_PROFILE||'CUSTOM',managed:lm && env.LINGUA_MANAGED === '1'};
 }
 
 async function owner() {

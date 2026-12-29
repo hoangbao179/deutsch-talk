@@ -207,7 +207,8 @@ function initExperience(){
     }
   };
   el.delay.onchange=()=>{
-    prefs.delay=Number(el.delay.value);
+    const value=Number(el.delay.value);
+    prefs.delay=delays.includes(value)?value:defaultDelay;
     prefs.voiceMode=prefs.delay?'smart':'manual';save();controls();
   };
   el.voiceMode.onchange=()=>{
@@ -215,7 +216,7 @@ function initExperience(){
     if(mode==='manual')prefs.delay=0;
     if(mode==='hands'){settings(false);return startHands();}
     prefs.voiceMode=mode;
-    if(mode==='smart' && !prefs.delay)prefs.delay=1500;
+    if(mode==='smart' && !prefs.delay)prefs.delay=defaultDelay;
     el.delay.value=String(prefs.voiceMode==='manual'?0:prefs.delay);save();controls();
   };
   el.modeChoice.onclick=()=>{settings(true);el.voiceMode.focus();};
@@ -277,7 +278,7 @@ function experienceControls(locked){
   el.voiceMode.value=hands!=='off'?'hands':smart()?'smart':'manual';
   el.delay.disabled=busy || hands!=='off' || !vadModule;
   if(!vadModule)el.delay.value='0';
-  else el.delay.value=String(hands!=='off'?(prefs.delay||1500):smart()?prefs.delay:0);
+  else el.delay.value=String(hands!=='off'?(prefs.delay||defaultDelay):smart()?prefs.delay:0);
   el.hands.hidden=!vadModule||hands!=='off';
   for(const option of el.voiceMode.options)option.disabled=option.value!=='manual'&&!vadModule;
   for(const topic of el.starters.children)topic.disabled=busy || hands!=='off';
@@ -452,7 +453,7 @@ function attachDetector(s){
   const ctx=s.context;
   if(s.closed || s!==capture || s.finishing)return;
   if(s.handsFree && ctx.sampleRate!==16000)throw Error('Expected 16 kHz PCM');
-  const gate=new Endpoint(prefs.delay||1500,prefs.sensitivity);
+  const gate=new Endpoint(prefs.delay||defaultDelay,prefs.sensitivity);
   const consume=detector(vadModule,ctx.sampleRate,(voice,rms)=>{
     const now=performance.now();
     feedVoice(s,gate,voice,now,rms);

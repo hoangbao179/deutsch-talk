@@ -223,3 +223,19 @@ test('long transcripts are returned intact for review',async t=>{
  const data=await (await fetch(base+'/api/transcribe?language=en',{method:'POST',headers:{...headers,'Content-Type':'audio/webm'},body:'audio'})).json();
  assert.equal(data.text,text);assert.equal(data.requiresReview,true);
 });
+
+test('managed health reports runtime profile, loaded context and TTS availability',async t=>{
+ const {configuration}=await import('../providers.mjs');
+ const config=configuration({AI_PROFILE:'BALANCED',LINGUA_MANAGED:'1'});
+ let loaded=true;
+ const {base}=await fixture(t,{config,fetcher:async url=>{
+  if(url.endsWith('/voices'))return Response.json({engine:'kokoro',voices:loaded?['af_heart']:[]});
+  if(url.endsWith('/health'))return Response.json({ok:true});
+  return Response.json({models:[{key:'qwen3-8b',loaded_instances:loaded?[{id:'lingua-test',config:{context_length:2048}}]:[]}]});
+ }});
+ const health=async()=> (await fetch(base+'/api/health')).json();
+ const h=await health();
+ assert.equal(h.profile,'BALANCED');assert.equal(h.provider,'lmstudio');assert.equal(h.context,2048);
+ assert.equal(h.loaded,true);assert.equal(h.ttsEngine,'kokoro');assert.equal(h.modelName,'qwen3-8b');
+ loaded=false;const idle=await health();assert.equal(idle.loaded,false);assert.equal(idle.context,3072);assert.equal(idle.ttsEngine,'browser');
+});

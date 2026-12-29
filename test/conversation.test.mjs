@@ -26,7 +26,7 @@ test('short and uncertain replies do not demote, three consistent signals move o
  assert.equal(step('down'),'C1');assert.equal(step('down'),'C1');assert.equal(step('down'),'B2');
  for(let i=0;i<4;i++)assert.equal(step('down'),'B2');
 });
-function sequence(delay=1500,profile){
+function sequence(delay=3500,profile){
  const gate=new Endpoint(delay,profile);
  let now=0;
  const feed=(voice,n,rms=.001)=>{
@@ -35,7 +35,7 @@ function sequence(delay=1500,profile){
  return {gate,feed,time:()=>now};
 }
 test('silence is confirmed before display but delay includes confirmation',()=>{
- for(const delay of [800,1500,2000,3000]){
+ for(const delay of [2800,3500,4000,5000]){
   const {gate:g,feed}=sequence(delay);
   feed(true,200);feed(false,7);assert.equal(g.deadline,null);
   feed(false,1);assert.equal(g.deadline,4000+delay);
@@ -49,7 +49,7 @@ test('20–100ms bursts cannot change confirmed voice, deadline or progress',()=
  const last=g.lastVoice;
  for(const n of [1,2,4,5,5,5,5]){
   feed(true,n);feed(false,3);
-  assert.equal(g.lastVoice,last);assert.equal(g.deadline,1740);
+  assert.equal(g.lastVoice,last);assert.equal(g.deadline,3740);
  }
  assert.equal(g.rejected,7);assert.equal(g.resets,0);
 });
@@ -64,8 +64,8 @@ test('hesitation, tiny voice below estimated floor, gaps and sustained resume',(
 });
 test('pre-deadline speech gets bounded grace without moving the progress bar',()=>{
  for(const real of [false,true]){
-  const {gate:g,feed,time}=sequence(800);
-  feed(true,12);feed(false,39);feed(true,1);
+  const {gate:g,feed,time}=sequence(2800);
+  feed(true,12);feed(false,139);feed(true,1);
   assert.equal(g.remaining(time()),0);assert.equal(g.ready(time()),false);
   assert.ok(g.ready(g.deadline+240));
   feed(real,16);
@@ -75,7 +75,7 @@ test('pre-deadline speech gets bounded grace without moving the progress bar',()
 });
 test('repeated background impulses expire and profiles set mode and window',()=>{
  for(const [profile,mode,n] of [['high',2,10],['balanced',2,12],['noise',3,15]]){
-  const {gate:g,feed,time}=sequence(800,profile);
+  const {gate:g,feed,time}=sequence(2800,profile);
   assert.equal(g.profile.mode,mode);assert.equal(g.profile.resume,n);
   for(let i=0;i<100;i++){feed(true,4);feed(false,4);}
   assert.equal(g.detected,undefined);
@@ -86,7 +86,7 @@ test('repeated background impulses expire and profiles set mode and window',()=>
 });
 test('vendored WebRTC binary ignores digital silence and isolated noise on uneven buffers',async()=>{
  const wasm=await WebAssembly.compile(await readFile(new URL('../public/libfvad-2.0.7.wasm',import.meta.url)));
- const gate=new Endpoint(800);
+ const gate=new Endpoint(2800);
  let count=0;
  const push=detector(wasm,16000,voice=>gate.frame(voice,++count*20));
  const input=new Float32Array(48000);
@@ -98,16 +98,16 @@ test('vendored WebRTC binary ignores digital silence and isolated noise on uneve
 test('isolated vote during silence confirmation does not shift the timer',()=>{
  const {gate:g,feed}=sequence();
  feed(true,12);feed(false,4);feed(true,1);feed(false,3);
- assert.equal(g.deadline,1740);assert.equal(g.lastVoice,220);
+ assert.equal(g.deadline,3740);assert.equal(g.lastVoice,220);
 });
 test('real WASM rejects short synthetic clicks and breath during countdown',async()=>{
  const wasm=await WebAssembly.compile(await readFile(new URL('../public/libfvad-2.0.7.wasm',import.meta.url)));
  for(const sensitivity of ['balanced','noise']){
-  const {gate:g,feed}=sequence(1500,sensitivity);
+  const {gate:g,feed}=sequence(3500,sensitivity);
   feed(true,16);feed(false,10);
   let seed=42,now=520;
   const push=detector(wasm,16000,(v,rms)=>{g.frame(v,now,rms);now+=20;},g.profile.mode);
-  const samples=Float32Array.from({length:32000},(_,i)=>{
+  const samples=Float32Array.from({length:64000},(_,i)=>{
    const noise=(seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1;
    if(i>3000 && i<4600)return .014*noise;
    return i%6400<320?.035*noise:0;

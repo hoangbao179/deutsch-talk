@@ -9,9 +9,15 @@ let pending = null, speech = null, state = 'IDLE', voices = [], diagnostics = {}
 let speechEpoch = 0;
 const {languages,levels,scenarios,opener} = globalThis.Lingua;
 const key = 'lingua.preferences';
+const defaultDelay=3500, delays=[0,2800,3500,4000,5000];
 function preferences() {
   let p;
   try { p = JSON.parse(localStorage.getItem(key)); } catch {}
+  // Old and new presets are disjoint. A reload cannot migrate twice.
+  if([800,1500,2000,3000].includes(p?.delay)){
+    p.delay+=2000;
+    try { localStorage.setItem(key,JSON.stringify(p)); } catch {}
+  }
   const language = typeof p?.language === 'string' && Object.hasOwn(languages,p.language) ? p.language : 'en';
   return {
     selection: p?.selection==='auto' || bands(language).some(([id])=>id===p?.selection) ? p.selection :
@@ -21,7 +27,7 @@ function preferences() {
     review:p?.review===true, duration:[30,60,120].includes(p?.duration)?p.duration:60,
     waitSeconds:[30,60,120].includes(p?.waitSeconds)?p.waitSeconds:60,
     sensitivity:['high','balanced','noise'].includes(p?.sensitivity)?p.sensitivity:'balanced',
-    delay:[0,800,1500,2000,3000].includes(p?.delay)?p.delay:1500,
+    delay:delays.includes(p?.delay)?p.delay:defaultDelay,
     voiceMode:p?.voiceMode==='manual'?'manual':'smart',
     engine: p?.engine==='browser' ? 'browser' : 'kokoro',
     kokoro: typeof p?.kokoro==='string' && /^[ab][fm]_[a-z]+$/.test(p.kokoro) ? p.kokoro : 'af_heart',
@@ -529,6 +535,7 @@ function playLocal(reply,current,ended) {
   });
 }
 function refreshVoices() {
+  renderRuntime();
   el.engineField.hidden = prefs.language !== 'en';
   el.engine.value = prefs.language === 'en' ? prefs.engine : 'browser';
   el.voiceStatus.hidden = false;
@@ -718,8 +725,21 @@ window.addEventListener('pagehide',event => {
   for (const turn of turns) URL.revokeObjectURL(turn.url);
   navigator.mediaDevices?.removeEventListener('devicechange',devicesChanged); synth?.removeEventListener('voiceschanged',refreshVoices);
 });
+let runtime;
+function renderRuntime(){
+  if(!runtime?.modelName)return;
+  const engine=runtime.ttsEngine==='kokoro' && useKokoro(prefs.language)?'Kokoro':'Browser Voice';
+  el.model.textContent=['Profile · '+runtime.profile,'Provider · '+runtime.provider,
+    'Model · '+runtime.modelName+(runtime.loaded===false?' (chưa nạp)':''),
+    'Context · '+runtime.context+' tokens','TTS · '+engine].join('\n');
+}
 async function health() {
-  try { const response = await fetch('/api/health',{signal:AbortSignal.timeout(5000)}), data = await response.json(); el.model.textContent = data.modelName ? 'Model · '+data.modelName : ''; el.connection.setAttribute('data-ready',String(!!data.ok)); el.connection.textContent = data.ok ? 'AI sẵn sàng' : 'AI chưa sẵn sàng'; }
+  try {
+    const response = await fetch('/api/health',{signal:AbortSignal.timeout(5000)});
+    runtime=await response.json();renderRuntime();
+    el.connection.setAttribute('data-ready',String(!!runtime.ok));
+    el.connection.textContent=runtime.ok?'AI sẵn sàng':'AI chưa sẵn sàng';
+  }
   catch { el.connection.setAttribute('data-ready','false'); el.connection.textContent = 'Không kết nối được AI Local'; }
 }
 init(); void discoverVoices(); void loadVoices(); status(''); setState('IDLE');

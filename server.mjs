@@ -61,9 +61,17 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
     const path=req.url?.split('?')[0];
     if(req.method==='GET'&&path==='/api/health'){
       const probe=async url=>{try{const r=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(3000)});if(!r.ok)return null;return await r.json();}catch{return null;}};
-      const [models,whisper]=await Promise.all([probe(url+(lm?'/v1/models':'/api/tags')),probe(stt+'/health')]);
-      const modelReady=lm?!!models?.data?.some(m=>m.id===model || (config.managed && m.id?.startsWith('lingua-'))):!!models?.models?.some(m=>m.name===model||m.model===model);
-      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,provider:config.name,ollama:!lm&&!!models,modelName:model,model:modelReady,stt:whisper?.ok===true,active,queued:queue.length});
+      const [models,whisper,availableVoices]=await Promise.all([
+        probe(url+(config.managed?'/api/v1/models':lm?'/v1/models':'/api/tags')),
+        probe(stt+'/health'),voices().catch(()=>[])
+      ]);
+      const local=models?.models?.find(m=>m.key===model || m.name===model || m.model===model);
+      const instance=config.managed && local?.loaded_instances?.find(i=>i.id.startsWith('lingua-'));
+      const modelReady=lm && !config.managed?!!models?.data?.some(m=>m.id===model):!!local;
+      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,provider:config.name,profile:config.profile,
+        modelName:local?.key||model,model:modelReady,loaded:config.managed?!!instance:undefined,
+        context:instance?.config?.context_length??context,ttsEngine:availableVoices.length?'kokoro':'browser',
+        ollama:!lm&&!!models,stt:whisper?.ok===true,active,queued:queue.length});
     }
     if(req.method==='GET'&&path==='/api/tts/voices')return json(res,200,{voices:await voices().catch(()=>[])});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
