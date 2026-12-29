@@ -22,7 +22,7 @@ const files = {
   '/pcm-worklet.js':['pcm-worklet.js','text/javascript; charset=utf-8'],
   '/style.css':['style.css','text/css; charset=utf-8']
 };
-export const schema = {type:'object', properties:{corrected:{type:'string',description:'The learner sentence with only grammar errors corrected; copy exactly if already correct.'},feedback:{type:'string',description:'Brief explanation in Vietnamese only.'},reply:{type:'string',description:'A short conversational response in the selected learning language. Answer the learner question first. A follow-up question is optional, only when natural.'}},required:['corrected','feedback','reply'],additionalProperties:false};
+export const schema = {type:'object', properties:{corrected:{type:'string',description:'The learner sentence with only grammar errors corrected; copy exactly if already correct.'},feedback:{type:'string',description:'Brief explanation in Vietnamese only.'},reply:{type:'string',description:'A natural response in the selected learning language at the requested length. Answer the learner question first. A follow-up question is optional, only when natural.'}},required:['corrected','feedback','reply'],additionalProperties:false};
 const fail = (status,message) => Object.assign(new Error(message),{status});
 
 function json(res,status,data){ if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));} }
@@ -147,7 +147,10 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       const aid=input.assist;
       if(aid!==undefined && (!freeTalk || !['ideas','words'].includes(aid)))throw fail(400,'Gợi ý không hợp lệ.');
       if(input.topic!==undefined && (typeof input.topic!=='string'||input.topic.length>300))throw fail(400,'Chủ đề không hợp lệ.');
-      const style=`Stay on the current subject. Resolve short replies like "What about you?" using the last exchange. Respond like a friend, with a specific detail or a little story, not a generic compliment. If the learner is stuck or repeatedly gives short answers, take the lead: imagine a concrete situation, give your own example, then offer two easy choices. When a topic fades, bridge to a related idea. Vary your rhythm. After asking a question, usually contribute a thought instead of asking another. Keep your preferences consistent. A new topic prompt in the data takes priority over the opener.`;
+      const stuck=/\b(no idea|don.t know (what|how)|nothing to (say|talk)|keine ahnung|weiß nicht|weiss nicht)\b/i.test(input.text);
+      const lead=stuck?'The learner is stuck NOW. Set up a playful imaginary situation, share your choice and why, then offer a simple either-or choice. Do not ask them to pick a topic.':
+        Array.isArray(input.history) && /[?？]/.test(input.history.at(-1)?.ai||'')?'Your last turn asked a question. This time finish with a statement. Avoid repeating any previous question.':'';
+      const style=`Stay on the current subject. Resolve short replies like "What about you?" using the last exchange. Respond like a friend, with a specific detail or a little story, not a generic compliment. If the learner is stuck or repeatedly gives short answers, take the lead: imagine a concrete situation, give your own example, then offer two easy choices. When a topic fades, bridge to a related idea. Vary your rhythm. After asking a question, usually contribute a thought instead of asking another. Keep your preferences consistent. A new topic prompt in the data takes priority over the opener. ${levelConfig.currentLevel.startsWith('A')?'Use simple sentences.':'Usually give 3 connected sentences including an example and a reason, with at least 25 words.'} ${lead}`;
       const system=session.system+(freeTalk?'\nIMPORTANT: '+style:'')+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
         (input.text.length>450?'\nFor long input leave corrected empty and respond concisely.':'');
       const history=Array.isArray(input.history)?input.history.slice(-historyLimit).filter(x=>x&&typeof x.user==='string'&&typeof x.ai==='string').map(x=>({user:x.user.slice(0,1000),ai:x.ai.slice(0,600)})):[];
@@ -157,7 +160,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       while(history.length && Buffer.byteLength(JSON.stringify(history))>budget)history.shift();
       if(aid){
         const task=aid==='ideas'
-          ? 'Offer three different short first-person answers the learner could say to the latest partner message. Each must be a complete natural sentence in the target language.'
+          ? 'Offer three different short first-person answers the learner could say to the latest partner message. Each must be a complete natural sentence in the target language. Give contrasting choices or opinions, including a different preference.'
           : 'Give three useful expressions to respond to the latest partner message. Each item must contain a target-language phrase followed by a dash and its Vietnamese meaning.';
         const keys=['first','second','third'];
         const shape={type:'object',additionalProperties:false,required:keys,properties:Object.fromEntries(keys.map(k=>[k,{type:'string'}]))};
