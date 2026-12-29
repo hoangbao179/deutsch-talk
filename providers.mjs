@@ -15,7 +15,7 @@ export function localURL(value, fallback) {
 }
 
 export function configuration(env = process.env) {
-  if (env.AI_PROFILE==='BALANCED') env={...env,LLM_PROVIDER:'lmstudio',LMSTUDIO_MODEL:'qwen3-8b',AI_MAX_CONTEXT:3072,AI_IDLE_TTL_SECONDS:300};
+  if (env.AI_PROFILE==='BALANCED') env={...env,LLM_PROVIDER:'lmstudio',LMSTUDIO_MODEL:'qwen3-8b',AI_MAX_CONTEXT:32768,AI_IDLE_TTL_SECONDS:300};
   else if (env.AI_PROFILE==='ECO') env={...env,LLM_PROVIDER:'ollama',OLLAMA_MODEL:'qwen3:4b',AI_MAX_CONTEXT:2048,AI_IDLE_TTL_SECONDS:60};
   else if (env.AI_PROFILE) throw Error('Invalid AI_PROFILE');
   const name = env.LLM_PROVIDER || 'ollama';
@@ -27,7 +27,7 @@ export function configuration(env = process.env) {
   const context = Number(env.AI_MAX_CONTEXT || (lm ? 3072 : 2048));
   const output = Number(env.AI_MAX_OUTPUT_TOKENS || 256);
   if (![ttl,context,output].every(Number.isInteger) || ttl<1 || ttl>86400 || context<1024 ||
-      context>4096 || output<64 || output>1024) throw Error('Invalid AI limits');
+      context>(lm?32768:4096) || output<64 || output>1024) throw Error('Invalid AI limits');
   return {name,lm,model,url,ttl,context,output,profile:env.AI_PROFILE||'CUSTOM',managed:lm && env.LINGUA_MANAGED === '1'};
 }
 

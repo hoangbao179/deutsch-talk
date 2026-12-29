@@ -31,7 +31,7 @@ test('validation, oversize and safe DOM delivery',async t=>{
  assert.equal((await fetch(base,{headers:{Authorization:'Basic wrong'}})).status,200);
  for(const input of [null,{}, {level:'A1',text:''},{level:'B1',text:'x'.repeat(1001)}]) assert.equal((await post(input)).status,400);
  assert.equal((await fetch(base+'/api/chat',{method:'POST',headers,body:'{'})).status,400);
- assert.equal((await fetch(base+'/api/chat',{method:'POST',headers,body:'x'.repeat(25000)})).status,413);
+ assert.equal((await fetch(base+'/api/chat',{method:'POST',headers,body:'x'.repeat(320*1024+1)})).status,413);
  assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'text/plain'},body:'bad'})).status,415);
  assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:Buffer.alloc(6*1024*1024+1)})).status,413);
  assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:''})).status,400);
@@ -79,7 +79,7 @@ test('history bounded and no server conversation state after reset',async t=>{
  const seen=[];const {post}=await fixture(t,{fetcher:async(url,opts)=>{seen.push(JSON.parse(JSON.parse(opts.body).messages[1].content));return good();}});
  const history=Array.from({length:50},()=>({user:'u'.repeat(100),ai:'a'.repeat(100)}));
  assert.equal((await post({level:'B1',text:'Hallo',history})).status,200);
- assert.ok(seen[0].history.length<=6);
+ assert.ok(seen[0].history.length<30);
  assert.equal((await post({level:'A2',text:'Neu',history:[]})).status,200);assert.deepEqual(seen[1].history,[]);
 });
 
@@ -93,7 +93,7 @@ test('incomplete upload deadline frees the AI slot and chunked oversize returns 
  const http=await import('node:http');const {base,headers,post}=await fixture(t,{timeout:100,fetcher:async()=>good()});
  const slow=await new Promise((resolve,reject)=>{const req=http.request(base+'/api/chat',{method:'POST',headers},res=>{res.resume();res.on('end',()=>{req.end();resolve(res.statusCode);});});req.on('error',reject);req.write('{');});
  assert.equal(slow,504);assert.equal((await post()).status,200);
- const large=await new Promise((resolve,reject)=>{const req=http.request(base+'/api/chat',{method:'POST',headers},res=>{res.resume();res.on('end',()=>resolve(res.statusCode));});req.on('error',reject);req.write('x'.repeat(25000));req.end();});assert.equal(large,413);
+ const large=await new Promise((resolve,reject)=>{const req=http.request(base+'/api/chat',{method:'POST',headers},res=>{res.resume();res.on('end',()=>resolve(res.statusCode));});req.on('error',reject);req.write('x'.repeat(320*1024+1));req.end();});assert.equal(large,413);
 });
 
 test('English chat prompt and STT routing use validated learning language',async t=>{
@@ -154,7 +154,7 @@ test('LM Studio strict schema, reasoning isolation, retry and advanced English',
  const config=configuration({LLM_PROVIDER:'lmstudio'});
  const eco=configuration({AI_PROFILE:'ECO',LLM_PROVIDER:'lmstudio',AI_MAX_CONTEXT:'3072'});
  assert.equal(eco.context,2048);assert.equal(eco.ttl,60);assert.equal(eco.name,'ollama');
- assert.equal(configuration({AI_PROFILE:'BALANCED',AI_MAX_CONTEXT:'2048'}).context,3072);
+ assert.equal(configuration({AI_PROFILE:'BALANCED',AI_MAX_CONTEXT:'2048'}).context,32768);
  assert.equal(config.ttl,300);assert.equal(config.context,3072);
  assert.throws(()=>configuration({AI_MAX_CONTEXT:4097}));
  assert.throws(()=>configuration({LLM_PROVIDER:'lmstudio',LMSTUDIO_URL:'https://example.org'}));
@@ -237,5 +237,22 @@ test('managed health reports runtime profile, loaded context and TTS availabilit
  const h=await health();
  assert.equal(h.profile,'BALANCED');assert.equal(h.provider,'lmstudio');assert.equal(h.context,2048);
  assert.equal(h.loaded,true);assert.equal(h.ttsEngine,'kokoro');assert.equal(h.modelName,'qwen3-8b');
- loaded=false;const idle=await health();assert.equal(idle.loaded,false);assert.equal(idle.context,3072);assert.equal(idle.ttsEngine,'browser');
+ loaded=false;const idle=await health();assert.equal(idle.loaded,false);assert.equal(idle.context,32768);assert.equal(idle.ttsEngine,'browser');
+});
+
+test('BALANCED preserves the newest 30 full pairs and reserves context for output',async t=>{
+ const {configuration}=await import('../providers.mjs');
+ const config=configuration({AI_PROFILE:'BALANCED'});
+ const seen=[];
+ const {post}=await fixture(t,{config,fetcher:async(url,opts)=>{
+  seen.push(JSON.parse(JSON.parse(opts.body).messages[1].content));
+  return Response.json({choices:[{message:{content:JSON.stringify({reply:'OK',corrected:'',feedback:''})}}]});
+ }});
+ const history=Array.from({length:32},(_,i)=>({user:String(i).padEnd(1000,'a'),ai:'b'.repeat(600)}));
+ const response=await post({level:'B1',text:'Hallo',history});
+ assert.equal(response.status,200);assert.equal((await response.json()).historyTurns,30);
+ assert.deepEqual(seen[0].history,history.slice(2));
+ const heavy=history.map((pair,i)=>({user:'ế'.repeat(1000),ai:String(i)}));
+ await post({level:'B1',text:'Hallo',history:heavy});
+ assert.ok(seen[1].history.length<30);assert.equal(seen[1].history.at(-1).ai,'31');
 });

@@ -45,6 +45,10 @@ Sau khi giọng AI phát xong, mic bắt đầu nghe và giữ đoạn đầu tr
 
 Nếu không nhận diện được, hãy nói lại sau thông báo nhẹ. Mỗi lần thử dùng một bản thu mới và dùng chung hạn chờ ban đầu. Sau ba lần liên tiếp, ứng dụng tạm dừng để bạn kiểm tra mic. Nếu bản thu có thể chứa lời nói, hãy tạm dừng rồi mở Cài đặt để nghe lại bản chưa nhận diện gần nhất. Bản này được thay khi có bản mới cần giữ, hoặc xóa khi xóa hội thoại hay rời trang.
 
+## AI nhớ được bao nhiêu lượt?
+
+Với BALANCED, mỗi câu mới có thể dùng 30 cặp hỏi đáp gần nhất trong cửa sổ 32.768 token. Xem số cặp thực sự đã gửi trong Developer Settings. Câu quá dài có thể khiến các cặp cũ nhất bị loại sớm. Tạm dừng rảnh tay vẫn giữ lịch sử. Tải lại trang, đổi bài hoặc bắt đầu hội thoại mới sẽ xóa ngữ cảnh đang dùng.
+
 ## Độ khó
 
 Tiếng Đức hỗ trợ A1–B2, tiếng Anh A1–C2. Server kiểm tra giới hạn ở mỗi yêu cầu. Trong chế độ tự động hoặc khoảng, AI đề xuất tăng, giảm hoặc giữ trong cùng phản hồi. Ba đánh giá hợp lệ liên tiếp cùng đề xuất tăng hoặc giảm mới làm thay đổi một bậc trong giới hạn. Câu dưới 5 từ và tín hiệu thiếu hoặc sai được bỏ qua. Có thể tự chỉnh độ khó. Đây chỉ là gợi ý luyện tập, không phải kết quả thi CEFR.

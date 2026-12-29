@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 import './public/conversation.js';
-const {resolve,maxBytes}=globalThis.Practice;
+const {resolve,maxBytes,historyLimit}=globalThis.Practice;
 const files = {
   '/conversation.js':['conversation.js','text/javascript; charset=utf-8'],
   '/experience.js':['experience.js','text/javascript; charset=utf-8'],
@@ -121,7 +121,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         return json(res,200,{text:data.text,requiresReview:data.text.length>1000,ms,queueMs,diagnostics,inferenceMs:diagnostics.inferenceMs});
       }
       if(!(req.headers['content-type']||'').startsWith('application/json'))throw fail(415,'Cần JSON.');
-      let input;try{input=JSON.parse((await body(req,24*1024,controller.signal)).toString('utf8'));}catch(e){if(e.status)throw e;throw fail(400,'JSON không hợp lệ.');}
+      let input;try{input=JSON.parse((await body(req,path==='/api/chat'?320*1024:24*1024,controller.signal)).toString('utf8'));}catch(e){if(e.status)throw e;throw fail(400,'JSON không hợp lệ.');}
       if(path==='/api/tts'){
         const {text,voice,speed=1}=input || {};
         if(typeof text!=='string'||!text.trim()||text.length>600||!Number.isFinite(speed)||speed<.5||speed>1.5||
@@ -145,10 +145,11 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         required:[...schema.required,'difficulty']} : schema;
       const system=session.system+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
         (input.text.length>450?'\nFor long input leave corrected empty and respond concisely.':'');
-      const history=Array.isArray(input.history)?input.history.slice(-6).filter(x=>x&&typeof x.user==='string'&&typeof x.ai==='string').map(x=>({user:x.user.slice(0,1000),ai:x.ai.slice(0,600)})):[];
-      // Bound history by characters as well as turns to leave context for output.
-      const budget=Math.min(context,2*(context-output)-system.length-input.text.length-200);
-      while(history.length&&JSON.stringify(history).length>budget)history.shift();
+      const history=Array.isArray(input.history)?input.history.slice(-historyLimit).filter(x=>x&&typeof x.user==='string'&&typeof x.ai==='string').map(x=>({user:x.user.slice(0,1000),ai:x.ai.slice(0,600)})):[];
+      // Reserve room for instructions, the current turn, retry and generated text.
+      // Approximate the token cost of English/German, counting UTF-8 bytes.
+      const budget=2*(context-output)-Buffer.byteLength(system+input.text)-512;
+      while(history.length && Buffer.byteLength(JSON.stringify(history))>budget)history.shift();
       let data,out;
       // Retry malformed output once, within the same queue slot and request deadline.
       for(let attempt=0;attempt<2;attempt++){
@@ -167,7 +168,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       if(teacher){out.corrected='';out.feedback='';}
       else if(out.corrected.trim()===input.text.trim())out.feedback='AI không đề xuất sửa ngữ pháp cho câu này.';
       const difficulty=adaptive && ['up','hold','down'].includes(out.difficulty)?out.difficulty:undefined;
-      return json(res,200,{difficulty,reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,inferenceMs:data.inferenceMs,tokens:data.tokens,tps:data.tps});
+      return json(res,200,{historyTurns:history.length,difficulty,reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,inferenceMs:data.inferenceMs,tokens:data.tokens,tps:data.tps});
     }catch(e){json(res,controller.signal.aborted?504:e.status||503,{error:controller.signal.aborted?'Hết thời gian chờ AI.':e.status?e.message:'Không kết nối được AI local. Kiểm tra terminal.'});}
     finally{clearTimeout(deadline);res.off('close',cancel);const next=queue.shift();if(next)next.resolve();else active=false;}
   });

@@ -58,9 +58,9 @@ Máy triển khai V2.2.6 dùng `AI_PROFILE=BALANCED` trong `.env` local. Biến 
 | Profile | Provider | Context | TTL khi rảnh | Tiếng Anh |
 | --- | --- | ---: | ---: | --- |
 | ECO | Ollama qwen3:4b | 2048 | 60 giây | Kokoro CPU nếu có |
-| BALANCED | LM Studio qwen3-8b Q4_K_M | 3072 | 300 giây | Kokoro CPU |
+| BALANCED | LM Studio qwen3-8b Q4_K_M | 32768 | 300 giây | Kokoro CPU |
 
-Để `AI_PROFILE=` trống nếu muốn đặt riêng `LLM_PROVIDER=ollama` hoặc `LLM_PROVIDER=lmstudio`, model và giới hạn token. Context tối đa 4096. Cả hai dùng JSON schema, tối đa một lượt AI đang xử lý và cùng thời hạn cho lần thử lại. Giá trị chưa đo được để trống. LM Studio qua OpenAI-compatible không nhất thiết trả thời gian sinh token.
+Để `AI_PROFILE=` trống nếu muốn đặt riêng `LLM_PROVIDER=ollama` hoặc `LLM_PROVIDER=lmstudio`, model và giới hạn token. Context tối đa 32.768 cho LM Studio và 4.096 cho Ollama. Cả hai dùng JSON schema, tối đa một lượt AI đang xử lý và cùng thời hạn cho lần thử lại. Giá trị chưa đo được để trống. LM Studio qua OpenAI-compatible không nhất thiết trả thời gian sinh token.
 
 BALANCED cần LM Studio với CLI `lms` và runtime CUDA cho GGUF. Setup kiểm tra `lms ls --json` trước khi tải đúng `lmstudio-community/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf`. Launcher gọi `lms server start --bind 127.0.0.1` nếu API chưa chạy. Không bật chia sẻ mạng. Server nạp phiên có tên riêng, một luồng sinh, tự nạp lại khi có câu hỏi sau TTL. `npm start` chỉ chạy web với provider đã chuẩn bị thủ công, không quản lý phiên LM Studio.
 
@@ -158,7 +158,7 @@ Không gửi từng MediaRecorder chunk cho Whisper. Mỗi bản thu/Blob URL đ
 | STT_URL | http://127.0.0.1:8001, bắt buộc loopback HTTP |
 | WHISPER_MODEL | small hoặc base; CPU/int8, 4 thread, beam 1, VAD tắt mặc định, language de/en theo lựa chọn hội thoại |
 | AI_TIMEOUT_MS | 60000, gồm thời gian chờ queue + nhận body + upstream |
-| AI_MAX_CONTEXT | 2048, cấu hình Ollama num_ctx, lịch sử tối đa 6 lượt và giới hạn ký tự |
+| AI_MAX_CONTEXT | 2048, cấu hình Ollama num_ctx, lịch sử tối đa 30 cặp hỏi đáp trong ngân sách context |
 | AI_MAX_OUTPUT_TOKENS | 256 |
 | AI_QUEUE_MAX | 10 request chờ, một tác vụ AI đang chạy |
 | AI_RATE_LIMIT | 30 POST/phút trên toàn ứng dụng, gồm cả STT và chat |

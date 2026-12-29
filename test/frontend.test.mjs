@@ -649,3 +649,13 @@ test('hands-free automatic finish publishes one trimmed WAV for playback and STT
  assert.equal(turn.url,turn.audio.src);
  assert.equal(uploads(b).length,1);
 });
+
+test('conversation sends 30 previous exchanges, then slides forward and resets on new topic',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;
+ for(let i=1;i<=31;i++)await send(b,'Question '+i);
+ const h=latestChat(b).history;
+ assert.equal(h.length,30);assert.equal(h[0].user,'Question 1');assert.equal(h.at(-1).user,'Question 30');
+ await send(b,'Question 32');assert.equal(latestChat(b).history[0].user,'Question 2');
+ b.get('language').value='en';b.get('language').onchange();await send(b,'Fresh');
+ assert.deepEqual(latestChat(b).history,[]);
+});

@@ -161,6 +161,7 @@ function report() {
       if (Number.isFinite(value)) lines.push(label+' '+name+' '+value+' '+unit);
     }
   }
+  if(Number.isInteger(timing.llm?.historyTurns))lines.push('Lịch sử đã gửi · '+timing.llm.historyTurns+' cặp hỏi đáp');
   if (Number.isFinite(timing.synthesis)) lines.push('Kokoro client '+timing.synthesis+' ms');
   if (Number.isFinite(timing.toSpeech)) lines.push('Dừng thu → TTS '+timing.toSpeech+' ms');
   for(const [label,value] of [['Mic → nhận giọng',timing.detect],['Chờ im lặng',timing.quiet],['Xem lại',timing.review],['Cuối giọng → phát',timing.fromVoice],['Yêu cầu đọc → phát',timing.tts],['Gửi → phản hồi',timing.response]]){
@@ -631,7 +632,7 @@ async function sendToAI(text, practice, op, turn = null) {
   turn.sent=true;
   if (current) {
     completed.push({turn,plan,evidence});
-    history=[...history,{user:text,ai:data.reply}].slice(-6);
+    history=[...history,{user:text,ai:data.reply}].slice(-globalThis.Practice.historyLimit);
     const next=adapt(plan,evidence,text,data.difficulty);
     plan={...plan,currentLevel:next.level};evidence=next.evidence;updateDifficulty();
   }

@@ -186,5 +186,5 @@
       }
     };
   }
-  globalThis.Practice={resolve,available,adapt,Endpoint,detector,profileFor,maxBytes:6*1024*1024};
+  globalThis.Practice={resolve,available,adapt,Endpoint,detector,profileFor,historyLimit:30,maxBytes:6*1024*1024};
 })();
