@@ -72,3 +72,11 @@ Chrome headless trên máy phát triển, hai mẫu khoảng 3,9 giây mỗi ch�
 Ngay dưới bản ghi vừa được trả lời, chọn **Sửa câu** để sửa chữ và gửi lại, hoặc **Hủy** để giữ nguyên. Bản thu gốc vẫn phát được sau khi sửa. **Nói lại** bỏ lượt vừa rồi và mở mic để thu lại. **Nghe mẫu** mở phần đối chiếu để nghe chậm hoặc thay đổi nội dung đọc. Nếu đang thu âm rảnh tay, hãy tạm dừng trước khi sửa.
 
 Trong Cài đặt → Cài đặt nâng cao, bật **Xem lại trước khi gửi** nếu muốn kiểm tra mọi bản ghi. Độ nhạy Tự động dùng mức giọng vừa nhận trên cùng mic trong 90 giây để giảm kích hoạt bởi tiếng nói nhỏ ở xa. Lượt đầu chưa có mức tham chiếu. Nếu có nhiều người nói gần nhau, thử Chống ồn. Nếu đổi người nói và giọng mới nhỏ hơn nhiều, thử Cao hoặc mở hội thoại mới.
+
+## V2.4 · Khi bí ý tưởng
+
+Trong Trò chuyện tự do, chọn **Gợi ý trả lời** để xem ba cách nói hoặc **Từ vựng** để xem cụm từ kèm nghĩa tiếng Việt. Mỗi lần nhấn dùng một yêu cầu AI cục bộ. Chỉ câu bạn thực sự gửi mới được tính vào lịch sử và trình độ. **Đổi chủ đề** luân phiên qua tám tình huống tiếng Anh hoặc Đức trên máy. Trả lời bằng giọng nói hoặc chữ, hoặc đóng bảng để bỏ chủ đề chưa dùng. Tạm dừng chế độ rảnh tay để mở các công cụ này.
+
+Với bản chạy từ nhánh này, đặt `WHISPER_MODEL=turbo` trong .env và khởi động lại STT để dùng CUDA INT8/FP16. Cần có thư viện CUDA tương thích. Nếu khởi tạo GPU báo lỗi, dịch vụ thử Small CPU. Xem model và thiết bị thực tế trong Developer Settings. Dùng `WHISPER_MODEL=small` để quay lại CPU.
+
+Chạy `python scripts/compare_stt.py small cpu`, `python scripts/compare_stt.py medium cpu` và `python scripts/compare_stt.py turbo cuda` trong môi trường faster-whisper với các model đã lưu, CUDA trên PATH và hai mẫu trong scripts/FIXTURE.md. Báo cáo trung vị ba lần sau một lần làm nóng, tổng VRAM máy và khoảng cách chỉnh sửa theo từ. Hai mẫu ngắn không đo được độ chính xác với giọng từng học viên.

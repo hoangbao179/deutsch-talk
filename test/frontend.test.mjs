@@ -678,3 +678,16 @@ test('voice shortcuts cancel safely and replace only the last pair without anoth
  assert.equal(inspect(b,'turns.at(-1).hint.hidden'),false);
  assert.equal(inspect(b,'history.length'),2);
 });
+
+test('coaching leaves conversation untouched and topic accompanies only the next answer',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;
+ b.harness.response=async(path,opts)=>Response.json(JSON.parse(opts.body).assist?{items:['A','B','C']}:{reply:'Sounds good.'});
+ await b.get('switchTopic').onclick();
+ const topic=inspect(b,'topicPrompt');assert.ok(topic);
+ await b.get('ideas').onclick();assert.equal(latestChat(b).text,topic);
+ await b.get('words').onclick();assert.equal(latestChat(b).assist,'words');
+ assert.equal(inspect(b,'history.length'),0);
+ await send(b,'Berlin');assert.equal(latestChat(b).topic,topic);
+ await send(b,'On Monday');assert.equal(latestChat(b).topic,undefined);
+ assert.equal(inspect(b,'history.length'),2);
+});

@@ -54,7 +54,7 @@ function showRate() {
 }
 let history = [], greeting, nearVoice;
 function snapshot() {
-  return {language:prefs.language,level:plan.currentLevel,scenario:prefs.scenario,history,conversationId:sessionId,...plan};
+  return {language:prefs.language,level:plan.currentLevel,scenario:prefs.scenario,topic:topicPrompt,history,conversationId:sessionId,...plan};
 }
 function scrollEnd() { el.feed.scrollTop = el.feed.scrollHeight; }
 function begin() {
@@ -609,10 +609,11 @@ function loadVoices(language = el.language.value, current = () => true) {
 }
 async function sendToAI(text, practice, op, turn = null) {
   const {language,level,scenario} = practice;
+  closeCoach();
   setState('THINKING','AI đang suy nghĩ…');
   const started=performance.now();
   const {levelMode,minLevel,maxLevel,currentLevel}=practice;
-  const data = await request('/api/chat',JSON.stringify({language,level,scenario,text,history:practice.history,levelMode,minLevel,maxLevel,currentLevel}),'application/json',op,turn);
+  const data = await request('/api/chat',JSON.stringify({language,level,scenario,text,topic:practice.topic,history:practice.history,levelMode,minLevel,maxLevel,currentLevel}),'application/json',op,turn);
   if (op !== operation || turn.deleted) return;
   const current = history === practice.history;
   const label = current ? 'Lingua Talk' : 'Thử lại · '+scenarios.find(s => s.id === scenario).name+' · '+languages[language]+' '+level;
@@ -636,6 +637,7 @@ async function sendToAI(text, practice, op, turn = null) {
   // Array identity separates retries, even after returning to the same configuration.
   turn.sent=true;
   if (current) {
+    topicPrompt=undefined;
     completed.push({turn,plan,evidence});
     history=[...history,{user:text,ai:data.reply}].slice(-globalThis.Practice.historyLimit);
     const next=adapt(plan,evidence,text,data.difficulty);
@@ -765,7 +767,7 @@ function renderRuntime(){
   const engine=runtime.ttsEngine==='kokoro' && useKokoro(prefs.language)?'Kokoro':'Browser Voice';
   el.model.textContent=['Profile · '+runtime.profile,'Provider · '+runtime.provider,
     'Model · '+runtime.modelName+(runtime.loaded===false?' (chưa nạp)':''),
-    'Context · '+runtime.context+' tokens','TTS · '+engine].join('\n');
+    'Context · '+runtime.context+' tokens','TTS · '+engine,'Whisper · '+(runtime.whisperModel||'—')+' '+(runtime.whisperDevice||'')].join('\n');
 }
 async function health() {
   try {

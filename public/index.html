@@ -68,6 +68,17 @@
     <div id="chat" role="log" aria-live="polite"></div>
   </section>
   <footer>
+    <section id="coach" aria-label="Hỗ trợ trò chuyện" hidden>
+      <div id="coachPanel" hidden>
+        <button id="dismissCoach" type="button" aria-label="Đóng gợi ý">×</button>
+        <div id="coachItems" aria-live="polite"></div>
+      </div>
+      <div class="coachTools">
+        <button id="ideas" type="button">Gợi ý trả lời</button>
+        <button id="switchTopic" type="button">Đổi chủ đề</button>
+        <button id="words" type="button">Từ vựng</button>
+      </div>
+    </section>
     <section id="recordInfo" hidden>
       <div class="pair"><output id="elapsed"></output><progress id="remaining" max="1" value="1"></progress></div>
       <canvas id="waveform"  width="800" height="52" aria-label="Waveform microphone thật" hidden></canvas>
@@ -138,7 +149,7 @@
 <label class="check"><input id="micProcessing" type="checkbox" checked> Lọc tiếng ồn và tiếng vọng</label>
 <a class="button-link" href="/mic-test" target="_blank" rel="noopener">Test microphone độc lập · 5 giây</a>
 <p id="micStatus" class="hint">Microphone chưa bật</p><p id="metrics" class="hint">Chưa có số liệu</p>
-<label class="check"><input id="debug" type="checkbox"> Hiện thông số thực tế</label><div id="debugPanel" hidden><small>Lingua Talk V2.3</small><pre id="debugData"></pre></div>
+<label class="check"><input id="debug" type="checkbox"> Hiện thông số thực tế</label><div id="debugPanel" hidden><small>Lingua Talk V2.4</small><pre id="debugData"></pre></div>
 <p class="hint">Smart Voice nhận diện lời nói ngay trên trình duyệt. Mỗi bản thu được giữ riêng trong RAM của tab đến khi xóa hội thoại hoặc rời trang. Waveform ×8 để dễ nhìn; số đo debug giữ nguyên.</p>
 </details>
 </section></main>

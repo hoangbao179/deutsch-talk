@@ -257,12 +257,23 @@ test('BALANCED preserves the newest 30 full pairs and reserves context for outpu
  assert.ok(seen[1].history.length<30);assert.equal(seen[1].history.at(-1).ai,'31');
 });
 
-test('free talk avoids redundant follow-ups but preserves standalone questions and direct answers',async t=>{
+test('free talk preserves full responses including natural questions',async t=>{
  let reply='Ich mag das Meer. Und du?';
  const {post}=await fixture(t,{fetcher:async()=>Response.json({message:{content:JSON.stringify({reply,corrected:'',feedback:''})}})});
  const input={level:'B1',text:'Ich schwimme gern.',history:[{user:'Hallo',ai:'Was machst du gern?'}]};
- assert.equal((await (await post(input)).json()).reply,'Ich mag das Meer.');
+ assert.equal((await (await post(input)).json()).reply,reply);
  assert.equal((await (await post({...input,text:'Und du?'})).json()).reply,reply);
  reply='Schwimmst du im Meer?';
  assert.equal((await (await post(input)).json()).reply,reply);
+});
+
+test('on-demand assistance uses target language and three items, invalid modes rejected',async t=>{
+ const {post}=await fixture(t,{fetcher:async(url,opts)=>{
+   const body=JSON.parse(opts.body);
+   assert.match(body.messages[0].content,/English/);
+   return Response.json({message:{content:JSON.stringify({first:'A',second:'B',third:'C'})}});
+ }});
+ const input={text:'How are you?',language:'en',level:'A2'};
+ for(const assist of ['ideas','words'])assert.deepEqual((await (await post({...input,assist})).json()).items,['A','B','C']);
+ assert.equal((await post({...input,assist:'bad'})).status,400);
 });

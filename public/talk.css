@@ -273,3 +273,13 @@ dialog button small{display:block;font-weight:400;color:var(--muted);margin-top:
 .retryHint{display:block;margin-top:10px;line-height:1.5}
 .voiceFix[hidden],.retryHint[hidden]{display:none}
 .advanced>summary{cursor:pointer;padding:10px 0;font-weight:600}
+
+#coach{margin:0 auto 6px;max-width:580px}
+.coachTools{display:flex;justify-content:center;gap:5px}
+#coach button{background:#f1efff;color:#44389f;border:0;font-size:13px;padding:8px 11px;min-height:36px}
+#coach button:hover,#coach button:focus-visible{background:#e2deff}
+#coachPanel{margin-bottom:6px;padding:10px 12px;border:1px solid #ded9fa;border-radius:16px;background:white;color:#242044;text-align:left;max-height:26dvh;overflow:auto;overflow-wrap:anywhere}
+#coach #dismissCoach{float:right;font-size:20px;padding:3px 10px;margin-left:6px}
+#coachItems p{margin:5px 0;font-size:14px;line-height:1.45}
+#coachItems strong{font-size:13px;color:#5041bc}
+@media(max-width:360px){#coach button{font-size:12px;padding-inline:6px}}

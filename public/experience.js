@@ -1,6 +1,6 @@
 'use strict';
 const {available,resolve:levelPlan,adapt,Endpoint,detector,maxBytes}=globalThis.Practice;
-const extraIds = ('learning precise difficulty easier harder newChat starters testMic recordInfo elapsed remaining countdown waiting silence discard redo hands pause resume endHands modeChoice sessionControls voiceMode delay sensitivity duration waitSeconds lastMiss missAudio review setupAgain audioHome audioOptions sample sampleAudio signal sampleStatus wizard languages bands soundStep stepTitle stepNumber back skip next').split(' ');
+const extraIds = ('coach coachItems coachPanel dismissCoach ideas words switchTopic learning precise difficulty easier harder newChat starters testMic recordInfo elapsed remaining countdown waiting silence discard redo hands pause resume endHands modeChoice sessionControls voiceMode delay sensitivity duration waitSeconds lastMiss missAudio review setupAgain audioHome audioOptions sample sampleAudio signal sampleStatus wizard languages bands soundStep stepTitle stepNumber back skip next').split(' ');
 let plan, evidence=[], currentGreeting, sessionId=0, serial=0, draft=null;
 const completed=[], userTurns=[];
 let hands='off', vadModule, sampleURL, step=0;
@@ -77,7 +77,54 @@ function choose(language,selection,level){
   if(!scenarios.find(s=>s.id===prefs.scenario)[language])prefs.scenario='free-talk';
   begin(); refreshVoices();
 }
+let coachRequest, topicPrompt, topicIndex=0;
+const conversationTopics=[
+  ['You have a free train ticket. Where would you go, and who would you take?', 'Du hast eine kostenlose Fahrkarte. Wohin fährst du und wen nimmst du mit?'],
+  ['We have ten minutes to cook dinner. What can we make?', 'Wir haben zehn Minuten zum Kochen. Was machen wir zum Abendessen?'],
+  ['Imagine a weekend without your phone. What would you do first?', 'Ein Wochenende ohne Handy! Was machst du zuerst?'],
+  ['You can learn one skill overnight. What would you choose?', 'Du kannst über Nacht etwas Neues lernen. Was wäre das?'],
+  ['I want to visit your town. Where should we meet?', 'Ich möchte deine Stadt besuchen. Wo treffen wir uns?'],
+  ['We could go camping or stay in a hotel. Which sounds better?', 'Zelten oder im Hotel schlafen? Was gefällt dir besser?'],
+  ['You have a new café. What is its name and what do you sell?', 'Du hast ein neues Café. Wie heißt es und was verkaufst du?'],
+  ['It is raining and our trip is cancelled. What is our plan B?', 'Es regnet und unsere Reise fällt aus. Was machen wir jetzt?']
+];
+function closeCoach(){
+  coachRequest?.abort();coachRequest=null;el.coachPanel.hidden=true;
+}
+function showCoach(label,lines){
+  el.coachItems.replaceChildren(part('strong','',label),...lines.map(line=>part('p','',line)));
+  el.coachPanel.hidden=false;scrollEnd();
+}
+async function coach(kind){
+  closeCoach();
+  if(kind==='topic'){
+    topicPrompt=conversationTopics[topicIndex++%conversationTopics.length][prefs.language==='en'?0:1];
+    showCoach('Chủ đề mới · Hãy nói câu trả lời của bạn',[topicPrompt]);
+    return;
+  }
+  const controller=coachRequest=new AbortController();
+  showCoach('Đang tìm gợi ý…',[]);
+  const timer=setTimeout(()=>controller.abort(),30000);
+  try{
+    const practice=snapshot();
+    const text=topicPrompt || history.at(-1)?.ai || currentGreeting.text;
+    const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Demo-Request':'1'},
+      signal:controller.signal,body:JSON.stringify({...practice,history:history.slice(-3),text,assist:kind})});
+    const data=await response.json();
+    if(coachRequest!==controller)return;
+    if(!response.ok || !Array.isArray(data.items))throw Error();
+    showCoach(kind==='ideas'?'Thử nói theo một trong các cách sau':'Cụm từ bạn có thể dùng',topicPrompt?[topicPrompt,...data.items]:data.items);
+  }catch{
+    if(coachRequest===controller)showCoach('Chưa lấy được gợi ý. Hãy thử lại.',[]);
+  }finally{
+    clearTimeout(timer);if(coachRequest===controller)coachRequest=null;
+  }
+}
 function topics(){
+  closeCoach();topicPrompt=undefined;
+  el.ideas.onclick=()=>coach('ideas');el.words.onclick=()=>coach('words');
+  el.switchTopic.onclick=()=>coach('topic');
+  el.dismissCoach.onclick=()=>{closeCoach();topicPrompt=undefined;};
   el.starters.replaceChildren();
   const options=prefs.language==='en'?['My day','Travel','Hobbies']:['Mein Tag','Reisen','Hobbys'];
   for(const text of options)choiceButton(el.starters,text,()=>{
@@ -239,6 +286,8 @@ function initExperience(){
 function smart(){return !!vadModule && (hands==='active'||(prefs.voiceMode==='smart' && prefs.delay>0));}
 function experienceControls(locked){
   const busy=locked || state==='SPEAKING' || !!draft;
+  el.coach.hidden=prefs.scenario!=='free-talk' || !!draft || !!capture || opening || hands==='active';
+  for(const button of [el.ideas,el.words,el.switchTopic])button.disabled=busy;
   for(const key of ['learning','easier','harder','setupAgain','testMic','voiceMode','delay','sensitivity','waitSeconds','duration','review','sample','newChat'])
     el[key].disabled=busy || hands!=='off';
   if(capture?.test)el.sample.disabled=finalizing;
@@ -561,7 +610,7 @@ async function revise(turn,record){
   turn.editor.scrollIntoView?.({block:'center'});
 }
 function rollback(turn,pair){
-  completed.pop();history=turn.history;
+  completed.pop();history=turn.history;topicPrompt=turn.topic;
   plan={...pair.plan};evidence=pair.evidence;updateDifficulty();
   for(const reply of [...replies])if(reply.turnId===turn.turnId){
     reply.box.remove();forget(replies,reply);

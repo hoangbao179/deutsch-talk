@@ -1,5 +1,6 @@
 """Local-only multilingual STT. The model is downloaded on first startup."""
 import io
+from pathlib import Path
 import json
 import os
 import time
@@ -12,10 +13,24 @@ import av
 import numpy as np
 
 MODEL = os.environ.get("WHISPER_MODEL", "small")
-print(f"Loading Whisper {MODEL} (CPU/int8)...", flush=True)
-if MODEL not in ("small", "base"):
-    raise ValueError("WHISPER_MODEL must be small or base")
-model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=4, num_workers=1)
+if MODEL not in ("small", "base", "medium", "turbo"):
+    raise ValueError("Unsupported WHISPER_MODEL")
+DEVICE, PRECISION = "cpu", "int8"
+if MODEL == "turbo":
+    vendor = Path.home() / ".lmstudio/extensions/backends/vendor/win-llama-cuda12-vendor-v2"
+    if os.name == "nt" and (vendor / "cublas64_12.dll").is_file():
+        os.environ["PATH"] = str(vendor) + os.pathsep + os.environ["PATH"]
+    try:
+        model = WhisperModel(MODEL, device="cuda", compute_type="int8_float16", num_workers=1)
+        # Force lazy CUDA initialization before advertising readiness.
+        list(model.transcribe(np.zeros(16000, dtype=np.float32), language="en", beam_size=1)[0])
+        DEVICE, PRECISION = "cuda", "int8_float16"
+    except (RuntimeError, ValueError, OSError):
+        print("Turbo unavailable, using Small CPU", flush=True)
+        MODEL = "small"
+if DEVICE == "cpu":
+    model = WhisperModel(MODEL, device=DEVICE, compute_type=PRECISION, cpu_threads=4, num_workers=1)
+print(f"Loaded Whisper {MODEL} ({DEVICE}/{PRECISION})", flush=True)
 lock = threading.Lock()
 
 class BoundedServer(ThreadingHTTPServer):
@@ -72,7 +87,7 @@ def decode_bounded(raw, with_info=False):
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
-            return self.send_json(200, {"ok": True, "model": MODEL, "device": "cpu", "compute_type": "int8"})
+            return self.send_json(200, {"ok": True, "model": MODEL, "device": DEVICE, "compute_type": PRECISION})
         self.send_json(404, {"error": "Not found"})
 
     def setup(self):
