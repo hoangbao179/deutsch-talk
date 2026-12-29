@@ -26,7 +26,7 @@ class VoiceTests(unittest.TestCase):
         cls.server.server_close()
 
     def post(self, **values):
-        body = {"text": "Good morning.", "voice": "af_heart", **values}
+        body = {"text": "Good morning.", "voice": "af_bella", **values}
         req = Request(self.url + "/synthesize", json.dumps(body).encode(),
                       {"Content-Type": "application/json"})
         return urlopen(req, timeout=16)
@@ -34,7 +34,7 @@ class VoiceTests(unittest.TestCase):
     def test_voices(self):
         with urlopen(self.url + "/voices") as response:
             self.assertEqual(json.load(response)["voices"],
-                             "af_heart af_bella af_nicole am_michael bf_emma bm_george".split())
+                             "af_bella af_heart af_nicole am_michael bf_emma bm_george".split())
         with self.post() as response:
             self.assertEqual(response.getheader("Content-Type"), "audio/wav")
             with wave.open(io.BytesIO(response.read())) as audio:

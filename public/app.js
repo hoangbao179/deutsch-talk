@@ -1,5 +1,5 @@
 'use strict';
-const ids = [...extraIds,'engine','engineField','previewVoice','soundToggle','shell','openingLine','menu','collapse','shade','feed','welcome','badge','heading','scenarios','rate','rateLabel','defaultRate','model','stop','language','level','mic','permission','voice','voiceStatus','reloadVoices','autoplay','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
+const ids = [...extraIds,'engine','engineField','previewVoice','soundToggle','shell','openingLine','menu','collapse','shade','feed','welcome','badge','heading','scenarios','rate','rateLabel','defaultRate','model','stop','language','level','mic','permission','voice','voiceStatus','reloadVoices','autoplay','hideAiText','micProcessing','chat','micHint','status','connection','waveform','talk','cancel','settingsToggle','settingsClose','settingsPanel','textToggle','textComposer','transcript','send','reset','metrics','debug','debugPanel','debugData','micStatus'];
 const el = Object.fromEntries(ids.map(id => [id,document.getElementById(id)]));
 const measure = globalThis.TalkAudio.signalMetrics;
 const synth = window.speechSynthesis;
@@ -36,11 +36,12 @@ function preferences() {
     delay:delays.includes(p?.delay)?p.delay:defaultDelay,
     voiceMode:p?.voiceMode==='manual'?'manual':'smart',
     engine: p?.engine==='browser' ? 'browser' : 'kokoro',
-    kokoro: typeof p?.kokoro==='string' && /^[ab][fm]_[a-z]+$/.test(p.kokoro) ? p.kokoro : 'af_heart',
+    kokoro: typeof p?.kokoro==='string' && /^[ab][fm]_[a-z]+$/.test(p.kokoro) ? p.kokoro : 'af_bella',
     language, level: levels.includes(p?.level) && opener(scenarios[0],language,p.level) ? p.level : levels[0],
     scenario: scenarios.find(s => s.id === p?.scenario && s[language])?.id ?? scenarios[0].id,
     rate: typeof p?.rate === 'number' && p.rate >= .5 && p.rate <= 1.5 ? p.rate : null,
     autoplay: typeof p?.autoplay === 'boolean' ? p.autoplay : true,
+    hideAiText: p?.hideAiText === true,
     collapsed: p?.collapsed === true,
     voices: Object.fromEntries(Object.keys(languages).map(lang => [lang,typeof p?.voices?.[lang] === 'string' ? p.voices[lang] : '']))
   };
@@ -90,21 +91,40 @@ function begin() {
   roles.textContent = item.user === item.ai ? item.description : item.description+' Bạn là '+item.user.toLowerCase()+' · AI là '+item.ai.toLowerCase();
   const title = document.createElement('h2');
   title.textContent = opener(item,language,level);
+  const maskNote = document.createElement('button');
+  maskNote.type = 'button';
+  maskNote.className = 'listenMask';
+  maskNote.append(icon('eye'),'Đã ẩn chữ để luyện nghe · Nhấn để hiện');
+  const introActions = document.createElement('div');
+  introActions.className = 'introActions';
   const replay = document.createElement('button'), ttsError = document.createElement('p');
   replay.textContent = 'Nghe câu mở đầu';
+  const listenToggle = document.createElement('button');
+  listenToggle.type = 'button';
+  listenToggle.className = 'listenToggle';
+  listenToggle.onclick = () => setHideAiText(!prefs.hideAiText,true);
+  const reveal = document.createElement('button');
+  reveal.type = 'button';
+  reveal.className = 'listenReveal';
   ttsError.className = 'turn-error';
   ttsError.hidden = true;
-  const line = {text:title.textContent,language,level,replay,ttsError,conversation};
+  const compactIntro = !!el.chat.children.length;
+  const line = {text:title.textContent,language,level,replay,ttsError,conversation,textEl:title,maskNote,reveal,listenToggle,isIntro:true,compactIntro};
+  maskNote.onclick = () => applyReplyMask(line,false);
+  reveal.onclick = () => toggleReplyText(line);
   currentGreeting=line;
   replay.onclick = () => playAI(line,operation);
-  intro.append(title,roles,replay,ttsError);
-  if (!el.chat.children.length) { el.openingLine.replaceChildren(intro); greeting = line; }
+  introActions.append(replay,compactIntro?reveal:listenToggle);
+  if (!compactIntro) introActions.append(reveal);
+  intro.append(title,maskNote,roles,introActions,ttsError);
+  if (!compactIntro) { el.openingLine.replaceChildren(intro); greeting = line; }
   else {
     intro.className += ' compact';
     roles.textContent = item.name+' · '+el.badge.textContent+' · '+roles.textContent;
     el.chat.append(intro);
     replies.push(line);
   }
+  syncHideAiText();
   status(''); showRate(); controls(); scrollEnd();
 }
 function drawer(open) {
@@ -118,6 +138,8 @@ function init() {
   for (const [lang,name] of Object.entries(languages)) el.language.add(new Option(name,lang));
   el.language.value=prefs.language;
   el.autoplay.checked=prefs.autoplay;
+  el.hideAiText.checked=prefs.hideAiText;
+  el.hideAiText.onchange = () => setHideAiText(el.hideAiText.checked,true);
   initExperience();
   el.menu.onclick = () => {
     if (window.matchMedia('(max-width: 760px)').matches) drawer(true);
@@ -512,7 +534,29 @@ function voiceProblem(language) {
 }
 let kokoroVoices = [];
 const useKokoro = language => language === 'en' && prefs.engine !== 'browser' && kokoroVoices.length > 0;
-const localVoice = () => kokoroVoices.includes(prefs.kokoro) ? prefs.kokoro : kokoroVoices[0];
+function syncHideAiText() {
+  const hidden = !!prefs.hideAiText;
+  el.hideAiText.checked = hidden;
+  const entries = greeting ? [greeting,...replies] : [...replies];
+  for (const entry of entries) {
+    if (entry.listenToggle) {
+      const label = hidden ? 'Đang ẩn chữ · Luyện nghe' : 'Ẩn chữ luyện nghe';
+      entry.listenToggle.replaceChildren(icon(hidden?'eye':'eyeOff'),label);
+      entry.listenToggle.setAttribute('aria-pressed',String(hidden));
+      entry.listenToggle.title = hidden ? 'Tắt ẩn chữ luyện nghe' : 'Bật ẩn chữ để tập nghe trước';
+    }
+    if (entry.textEl) applyReplyMask(entry,hidden);
+  }
+}
+function setHideAiText(hidden, announce = false) {
+  prefs.hideAiText = !!hidden;
+  save();
+  syncHideAiText();
+  if (announce && !opening && !capture && !working()) {
+    status(prefs.hideAiText ? 'Đã bật ẩn chữ luyện nghe. Nhấn Hiện chữ trên từng câu khi cần.' : 'Đã tắt ẩn chữ luyện nghe.');
+  }
+}
+const localVoice = () => kokoroVoices.includes(prefs.kokoro) ? prefs.kokoro : kokoroVoices.includes('af_bella') ? 'af_bella' : kokoroVoices[0];
 
 async function discoverVoices() {
   try {
@@ -617,7 +661,14 @@ async function sendToAI(text, practice, op, turn = null) {
   if (op !== operation || turn.deleted) return;
   const current = history === practice.history;
   const label = current ? 'Lingua Talk' : 'Thử lại · '+scenarios.find(s => s.id === scenario).name+' · '+languages[language]+' '+level;
-  const box = appendBubble('ai',label,data.reply);
+  const box = appendBubble('ai',label);
+  const textEl = document.createElement('p');
+  textEl.textContent = data.reply;
+  const maskNote = document.createElement('button');
+  maskNote.type = 'button';
+  maskNote.className = 'listenMask';
+  maskNote.append(icon('eye'),'Đã ẩn chữ để luyện nghe · Nhấn để hiện');
+  box.append(textEl,maskNote);
   turn.corrected=null;
   if (scenario !== 'teacher-mode' && data.corrected?.trim() && data.corrected.trim() !== text.trim()) {
     const correction = document.createElement('details'), summary = document.createElement('summary');
@@ -629,7 +680,8 @@ async function sendToAI(text, practice, op, turn = null) {
   const replay = document.createElement('button'); replay.type = 'button'; replay.textContent = 'Nghe lại AI';
   const ttsError = document.createElement('p'); ttsError.className = 'turn-error'; ttsError.hidden = true;
 
-  const reply = {text:data.reply,language,level,replay,ttsError,conversation,box,turnId:turn.turnId};
+  const reply = {text:data.reply,language,level,replay,ttsError,conversation,box,turnId:turn.turnId,textEl,maskNote};
+  maskNote.onclick = () => applyReplyMask(reply,false);
   box.setAttribute('data-turn',String(turn.turnId));
   box.setAttribute('data-conversation',String(turn.conversationId));replies.push(reply);
   replyActions(reply);
@@ -775,8 +827,9 @@ async function health() {
     runtime=await response.json();renderRuntime();
     el.connection.setAttribute('data-ready',String(!!runtime.ok));
     el.connection.textContent=runtime.ok?'AI sẵn sàng':'AI chưa sẵn sàng';
+    el.connection.title=el.connection.textContent;
   }
-  catch { el.connection.setAttribute('data-ready','false'); el.connection.textContent = 'Không kết nối được AI Local'; }
+  catch { el.connection.setAttribute('data-ready','false'); el.connection.textContent = 'Mất kết nối AI'; el.connection.title = 'Không kết nối được AI Local'; }
 }
 init(); void discoverVoices(); void loadVoices(); status(''); setState('IDLE');
 void health(); setInterval(health,30000);

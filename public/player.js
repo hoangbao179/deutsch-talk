@@ -16,7 +16,9 @@ const glyphs={
   slow:'M12 3a9 9 0 1 1-9 9M12 7v5l4 2M3 5v4h4',
   copy:'M8 8h12v13H8ZM4 16V3h11',
   more:'M5 12h.1M12 12h.1M19 12h.1',
-  edit:'M4 16L16 4l4 4L8 20H4ZM14 6l4 4'
+  edit:'M4 16L16 4l4 4L8 20H4ZM14 6l4 4',
+  eye:'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  eyeOff:'M3 3l18 18M10.6 10.6a2.5 2.5 0 0 0 3.5 3.5M9.9 5.2A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3.2 4.3M6.6 6.6A18.2 18.2 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5'
 };
 function icon(name){
   const make=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -250,13 +252,31 @@ function togglePanel(t,open=!t.panel||t.panel.hidden){
   t.panel.hidden=!open;t.compare.setAttribute('aria-expanded',String(open));
   if(open)t.panel.scrollIntoView?.({block:'nearest'});
 }
+function applyReplyMask(entry,hidden){
+  entry.masked=!!hidden;
+  if(entry.textEl)entry.textEl.hidden=entry.masked;
+  if(entry.maskNote)entry.maskNote.hidden=!entry.masked;
+  if(entry.reveal){
+    const label=entry.masked?'Hiện chữ':'Ẩn chữ';
+    entry.reveal.replaceChildren(icon(entry.masked?'eye':'eyeOff'),label);
+    entry.reveal.setAttribute('aria-pressed',String(entry.masked));
+    entry.reveal.setAttribute('aria-label',label);
+    if(entry.isIntro && !entry.compactIntro)entry.reveal.hidden=!prefs.hideAiText || entry.masked;
+  }
+  if(entry.copy)entry.copy.hidden=entry.masked;
+}
+function toggleReplyText(entry){
+  applyReplyMask(entry,!entry.masked);
+}
 function replyActions(reply){
   const bar=part('div','replyActions');
   reply.replay.replaceChildren(icon('sound'),'Nghe lại');
   bar.append(reply.replay);
   reply.slow=action(bar,'Đọc chậm','slow',()=>playAI({...reply,rate:Math.max(.5,Math.min(.8,speed(reply.level,reply.language)*.8))},operation));
-  action(bar,'Sao chép','copy',()=>copyWords(reply.text));
+  reply.reveal=action(bar,'Ẩn chữ','eyeOff',()=>toggleReplyText(reply));
+  reply.copy=action(bar,'Sao chép','copy',()=>copyWords(reply.text));
   reply.box.append(bar,reply.ttsError);
+  applyReplyMask(reply,!!prefs.hideAiText);
 }
 
 let menuOwner;

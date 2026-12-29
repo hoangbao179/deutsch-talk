@@ -43,6 +43,53 @@ async function browser(localStorage={getItem:()=>'{"language":"de"}',setItem(){}
 function voices(b){b.synth.voices=[{lang:'de-DE',voiceURI:'de',name:'German',localService:true},{lang:'en-US',voiceURI:'en',name:'English',localService:true}];}
 
 
+test('listening-first mode hides and reveals AI text globally and per message and persists',async()=>{
+ let saved;
+ const storage={getItem:()=>saved||'{"language":"en"}',setItem:(_,v)=>saved=v};
+ const b=await browser(storage);b.get('autoplay').checked=false;
+ const greeting=vm.runInContext('greeting',b.context);
+ assert.equal(b.get('hideAiText').checked,false);
+ assert.equal(greeting.textEl.hidden,false);
+ assert.equal(greeting.maskNote.hidden,true);
+ assert.equal(greeting.listenToggle['aria-pressed'],'false');
+ assert.equal(greeting.reveal.hidden,true);
+
+ // Turn on listening-first mode from the visible welcome toggle.
+ greeting.listenToggle.onclick();
+ assert.equal(b.get('hideAiText').checked,true);
+ assert.equal(JSON.parse(saved).hideAiText,true);
+ assert.equal(greeting.textEl.hidden,true);
+ assert.equal(greeting.maskNote.hidden,false);
+ assert.equal(greeting.listenToggle['aria-pressed'],'true');
+
+ // Peeking at the opener reveals only it and shows the re-hide button.
+ greeting.maskNote.onclick();
+ assert.equal(greeting.textEl.hidden,false);
+ assert.equal(greeting.maskNote.hidden,true);
+ assert.equal(greeting.reveal.hidden,false);
+
+ // New AI replies inherit the global listening-first preference.
+ b.get('transcript').value='Hello!';
+ await b.get('send').onclick();await settle();
+ const reply=vm.runInContext('replies[0]',b.context);
+ assert.equal(reply.textEl.hidden,true);
+ assert.equal(reply.maskNote.hidden,false);
+ assert.equal(reply.copy.hidden,true);
+ assert.equal(reply.reveal['aria-pressed'],'true');
+
+ // Revealing one reply does not disable the global preference.
+ reply.reveal.onclick();
+ assert.equal(reply.textEl.hidden,false);
+ assert.equal(reply.copy.hidden,false);
+ assert.equal(b.get('hideAiText').checked,true);
+ assert.equal(JSON.parse(saved).hideAiText,true);
+
+ // Reload preserves the saved listening-first preference.
+ const reloaded=await browser(storage);
+ assert.equal(reloaded.get('hideAiText').checked,true);
+ assert.equal(vm.runInContext('greeting',reloaded.context).textEl.hidden,true);
+});
+
 test('two mic presses publish complete audio before cleanup/upload and auto-run one STT/LLM turn',async()=>{
  const b=await browser();b.get('autoplay').checked=false;b.get('mic').value='selected-mic';
  await b.get('talk').onclick();await b.frame(.02);assert.equal(b.state(),'RECORDING');assert.equal(b.constraints[0].audio.deviceId.exact,'selected-mic');
@@ -193,9 +240,9 @@ test('new users get English, Kokoro and advanced levels, German stays on browser
  const b=await browser({getItem:()=>null,setItem(){}});
  assert.equal(b.get('language').value,'en');
  assert.equal(b.get('rate').value,1);
- b.harness.response=async()=>Response.json({voices:['am_michael','af_heart']});
+ b.harness.response=async()=>Response.json({voices:['af_heart','am_michael','af_bella']});
  await vm.runInContext('discoverVoices()',b.context);
- assert.equal(b.get('voice').value,'af_heart');
+ assert.equal(b.get('voice').value,'af_bella');
  assert.equal(b.get('engine').value,'kokoro');
  b.get('level').value='C2';b.get('level').onchange();
  b.get('language').value='de';b.get('language').onchange();

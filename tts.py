@@ -19,7 +19,7 @@ options.inter_op_num_threads = 1
 options.add_session_config_entry("session.intra_op.allow_spinning", "0")
 session = ort.InferenceSession(str(root / "kokoro-v1.0.onnx"), options, providers=["CPUExecutionProvider"])
 model = Kokoro.from_session(session, str(root / "voices-v1.0.bin"))
-voices = [v for v in "af_heart af_bella af_nicole am_michael bf_emma bm_george".split()
+voices = [v for v in "af_bella af_heart af_nicole am_michael bf_emma bm_george".split()
           if v in model.get_voices()]
 lock = threading.Lock()
 
