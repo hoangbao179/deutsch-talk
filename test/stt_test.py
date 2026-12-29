@@ -20,8 +20,9 @@ class DecoderTests(unittest.TestCase):
     def test_short_audio(self):
         self.assertEqual(len(decode_bounded(wav(1))), 16000)
     def test_long_audio(self):
+        self.assertEqual(len(decode_bounded(wav(120))), 16000 * 120)
         with self.assertRaises(ValueError):
-            decode_bounded(wav(31))
+            decode_bounded(wav(122))
     def test_invalid_audio(self):
         with self.assertRaises(Exception):
             decode_bounded(b'not audio')

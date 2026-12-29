@@ -83,7 +83,7 @@ def main():
     assert silent['data']['diagnostics']['rms'] == 0
     noise = run('background noise with explicit diagnostic VAD on', wav(np.random.default_rng(42).normal(0, .001, 32000)), query='&vad=on')
     assert noise['status'] == 422
-    long = run('31 second decoded duration rejected', wav(np.zeros(16000*31)))
+    long = run('122 second decoded duration rejected', wav(np.zeros(16000*122)))
     assert long['status'] == 400
     with wave.open(io.BytesIO(english)) as file:
         rate = file.getframerate()

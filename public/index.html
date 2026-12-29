@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/talk.css">
   <script src="/catalog.js" defer></script>
   <script src="/audio-core.js" defer></script>
+  <script src="/conversation.js" defer></script>
+  <script src="/experience.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body id="shell">
@@ -32,7 +34,12 @@
   </div>
   <div class="selectors">
     <label>Ngôn ngữ<select id="language"></select></label>
-    <label>Trình độ<select id="level"></select></label>
+    <label>Trình độ<select id="learning"></select></label>
+    <details id="precise"><summary>Tùy chỉnh nâng cao</summary>
+      <label>Trình độ cố định<select id="level"></select></label>
+    </details>
+    <div id="difficulty"></div>
+    <div class="pair"><button id="easier">Dễ hơn</button><button id="harder">Khó hơn</button></div>
   </div>
   <h3>Tình huống</h3>
   <nav id="scenarios" aria-label="Tình huống"></nav>
@@ -42,6 +49,7 @@
     <button id="menu" aria-label="Mở danh mục"><svg><use href="#panel"/></svg></button>
     <div><h1 id="heading"></h1><span id="badge"></span></div>
     <span id="connection" role="status">Kiểm tra AI…</span>
+    <button id="newChat" title="Hội thoại mới" aria-label="Hội thoại mới"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="settingsToggle" aria-label="Cài đặt" aria-expanded="false" aria-controls="settingsPanel">
       <svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
     </button>
@@ -54,27 +62,52 @@
   <path fill="url(#ink)" d="M180 34a49 49 0 1 1-26 90l-20 5 5-20a49 49 0 0 1 41-75"/>
   <path stroke="white" stroke-width="6" d="M158 78v10m11-20v30m11-39v48m11-35v22m11-18v14"/>
   <g stroke="#b0a8fa" stroke-width="4"><path d="M12 81v4"/><path d="M348 81v4"/><path d="M21 78v10"/><path d="M339 78v10"/><path d="M30 73v20"/><path d="M330 73v20"/><path d="M39 79v8"/><path d="M321 79v8"/><path d="M48 70v26"/><path d="M312 70v26"/><path d="M57 59v48"/><path d="M303 59v48"/><path d="M66 72v22"/><path d="M294 72v22"/><path d="M75 77v12"/><path d="M285 77v12"/><path d="M84 68v30"/><path d="M276 68v30"/><path d="M93 74v18"/><path d="M267 74v18"/><path d="M102 80v6"/><path d="M258 80v6"/></g>
-</svg><div id="openingLine"></div></div>
+</svg><div id="openingLine"></div>
+    <div id="starters"></div><button id="testMic">Kiểm tra mic</button></div>
     <div id="chat" role="log" aria-live="polite"></div>
   </section>
   <footer>
-    <canvas id="waveform" width="800" height="52" aria-label="Waveform microphone thật" hidden></canvas>
-    <p id="status" role="status"></p>
+    <section id="recordInfo" hidden>
+      <div class="pair"><output id="elapsed"></output><progress id="remaining" max="1" value="1"></progress></div>
+      <canvas id="waveform"  width="800" height="52" aria-label="Waveform microphone thật" hidden></canvas>
+      <div id="silenceSlot">
+        <div id="countdown" hidden><span id="waiting"></span><progress id="silence" max="1" value="1"></progress></div>
+      </div>
+    </section>
+    <p id="status"  role="status"></p>
     <div class="actions">
+      <button id="discard" hidden>Hủy</button>
       <button id="textToggle" aria-label="Nhập text" title="Nhập text" aria-expanded="false" aria-controls="textComposer">
         <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8"/></svg>
       </button>
       <button id="talk" class="talk-button" type="button" aria-label="Bắt đầu thu âm" aria-describedby="micHint"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button id="redo" hidden>Thu lại</button>
       <button id="soundToggle" aria-label="Tự phát giọng AI"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="M16 9l6 6m0-6-6 6"/></svg></button>
-      <button id="stop"  aria-label="Hủy xử lý" title="Hủy xử lý" hidden><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg></button>
+      <button id="stop" aria-label="Hủy xử lý" title="Hủy xử lý" hidden><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg></button>
     </div>
     <p id="micHint"></p>
-    <form id="textComposer" class="text-composer" hidden><label class="sr-only" for="transcript">Câu trả lời của bạn</label><textarea id="transcript" rows="2" maxlength="1000" placeholder="Ich lerne Deutsch…"></textarea><button id="send" class="primary" type="submit">Gửi</button></form>
+    <div id="sessionControls">
+      <button id="modeChoice">Smart Voice</button>
+      <button id="hands">Bắt đầu rảnh tay</button>
+      <button id="pause" hidden>Tạm dừng</button>
+      <button id="resume" hidden>Tiếp tục</button>
+      <button id="endHands" hidden>Kết thúc</button>
+    </div>
+    <form id="textComposer"  class="text-composer" hidden><label class="sr-only" for="transcript">Câu trả lời của bạn</label><textarea id="transcript" rows="2" maxlength="1000" placeholder="Ich lerne Deutsch…"></textarea><button id="send" class="primary" type="submit">Gửi</button></form>
   </footer>
 <section id="settingsPanel" class="settings-panel" aria-label="Cài đặt" hidden>
 <div class="section-title"><h2>Cài đặt</h2><button id="settingsClose" class="quiet" type="button">Đóng</button></div>
-<label>Microphone <select id="mic"><option value="">Thiết bị mặc định</option></select></label><button id="permission" type="button">Cấp quyền / làm mới mic</button>
+<div id="audioHome">
+<div id="audioOptions">
+<h3>Microphone</h3>
+<label>Thiết bị <select id="mic"><option value="">Thiết bị mặc định</option></select></label><button id="permission" type="button">Cấp quyền / làm mới mic</button>
+<div id="soundCheck"><button id="sample">Thu thử 5 giây</button>
+  <meter id="signal" min="0" max="1" value="0" aria-label="Tín hiệu microphone"></meter>
+  <p id="sampleStatus" role="status"></p><audio id="sampleAudio" controls hidden></audio>
+</div>
+<label class="check"><input id="micProcessing" type="checkbox" checked> Lọc tiếng ồn và tiếng vọng</label>
 <a class="button-link" href="/mic-test" target="_blank" rel="noopener">Test microphone độc lập · 5 giây</a>
+<h3>Giọng đọc AI</h3>
 <label id="engineField">Voice Engine
   <select id="engine"><option value="kokoro">Kokoro Local</option><option value="browser">Browser Voice</option></select>
 </label>
@@ -82,14 +115,31 @@
 <p id="voiceStatus" class="hint" role="status">Đang tải giọng đọc…</p><button id="previewVoice" type="button">Nghe thử</button> <button id="reloadVoices" type="button">Làm mới giọng đọc</button>
 <label>Tốc độ đọc <output id="rateLabel"></output><input type="range" min="0.5" max="1.5" step="0.05" id="rate"></label>
 <button id="defaultRate">Dùng tốc độ theo trình độ</button>
+</div></div>
+<h3>Hội thoại</h3>
+<label>Chế độ<select id="voiceMode"><option value="smart">Smart Voice</option><option value="manual">Thủ công</option><option value="hands">Rảnh tay</option></select></label>
+<label>Chờ nói tiếp<select id="delay"><option value="800">Nhanh · 0,8 giây</option><option value="1500">Bình thường · 1,5 giây</option><option value="2000">Chậm · 2 giây</option><option value="3000">Kiên nhẫn · 3 giây</option><option value="0">Thủ công</option></select></label>
+<label>Thời lượng tối đa<select id="duration"><option>30</option><option>60</option><option>120</option></select> giây</label>
+<label class="check"><input type="checkbox" id="review"> Xem lại trước khi gửi</label>
 <label class="check"><input id="autoplay" type="checkbox" checked> Phát giọng AI khi có câu trả lời</label>
 <button id="cancel" class="quiet" type="button">Hủy xử lý hiện tại · giữ bản thu</button>
+<h3>Học tập</h3>
+<button id="setupAgain">Thiết lập lại ngôn ngữ và trình độ</button>
 <button id="reset" type="button">Xóa hội thoại và các bản thu</button>
 <details><summary>Developer Settings</summary><p id="model"></p>
-<label class="check"><input id="micProcessing" type="checkbox" checked> Xử lý mic: echo / noise / gain</label>
+
 <p id="micStatus" class="hint">Microphone chưa bật</p><p id="metrics" class="hint">Chưa có số liệu</p>
 <label class="check"><input id="debug" type="checkbox"> Hiện thông số thực tế</label><div id="debugPanel" hidden><pre id="debugData"></pre></div>
-<p class="hint">Thu tối đa 25 giây. Auto Conversation và VAD đang tắt. Mỗi bản thu được giữ riêng trong RAM của tab đến khi xóa hội thoại hoặc rời trang. Waveform ×8 để dễ nhìn; số đo debug giữ nguyên.</p>
+<p class="hint">Smart Voice nhận diện lời nói ngay trên trình duyệt. Mỗi bản thu được giữ riêng trong RAM của tab đến khi xóa hội thoại hoặc rời trang. Waveform ×8 để dễ nhìn; số đo debug giữ nguyên.</p>
 </details>
 </section></main>
+<dialog id="wizard" aria-labelledby="stepTitle">
+  <div class="brand"><svg><use href="#sound"/></svg>Lingua Talk <small id="stepNumber"></small></div>
+  <h2 id="stepTitle"></h2>
+  <div id="languages"></div><div id="bands"></div><div id="soundStep"></div>
+  <div class="wizardActions">
+    <button id="back">Quay lại</button><button id="skip">Bỏ qua, nhập text</button>
+    <button id="next">Tiếp theo</button>
+  </div>
+</dialog>
 </body></html>

@@ -4,7 +4,12 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
+import './public/conversation.js';
+const {resolve,maxBytes}=globalThis.Practice;
 const files = {
+  '/conversation.js':['conversation.js','text/javascript; charset=utf-8'],
+  '/experience.js':['experience.js','text/javascript; charset=utf-8'],
+  '/libfvad-2.0.7.wasm':['libfvad-2.0.7.wasm','application/wasm'],
   '/logo.svg':['logo.svg','image/svg+xml'],
   '/talk.css':['talk.css','text/css; charset=utf-8'],
   '/catalog.js':['catalog.js','text/javascript; charset=utf-8'],
@@ -46,12 +51,12 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
     return data.engine==='kokoro' && Array.isArray(data.voices)?data.voices.filter(v=>typeof v==='string' && /^[ab][fm]_[a-z]+$/.test(v)):[];
   };
   let active=false;const queue=[];let windowStart=Date.now(),count=0;
-  return http.createServer({requestTimeout:timeout+10000,headersTimeout:10000},async(req,res)=>{
+  return http.createServer({requestTimeout:timeout*2+10000,headersTimeout:10000},async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Permissions-Policy','microphone=(self), camera=(), geolocation=()');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const path=req.url?.split('?')[0];
     if(req.method==='GET'&&path==='/api/health'){
       const probe=async url=>{try{const r=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(3000)});if(!r.ok)return null;return await r.json();}catch{return null;}};
@@ -61,7 +66,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
     }
     if(req.method==='GET'&&path==='/api/tts/voices')return json(res,200,{voices:await voices().catch(()=>[])});
     if(req.method==='GET'&&Object.hasOwn(files,path)){
-      try{const [name,type]=files[path];const data=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'Content-Type':type});res.end(data);}
+      try{const [name,type]=files[path];if(type==='application/wasm')res.setHeader('Cache-Control','public,max-age=31536000,immutable');const data=await readFile(new URL('./public/'+name,import.meta.url));res.writeHead(200,{'Content-Type':type});res.end(data);}
       catch{json(res,500,{error:'Không đọc được giao diện.'});}return;
     }
     if(req.method!=='POST'||!['/api/chat','/api/transcribe','/api/tts'].includes(path))return json(res,404,{error:'Not found'});
@@ -70,7 +75,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
     if(Date.now()-windowStart>=60000){windowStart=Date.now();count=0;}
     if(count>=rateLimit||active&&queue.length>=queueMax){res.setHeader('Retry-After','10');return json(res,429,{error:'AI đang bận hoặc vượt giới hạn demo. Thử lại sau.'});}
     count++;
-    const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),timeout);
+    const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),path==='/api/transcribe' ? timeout*2 : timeout);
     const cancel=()=>{if(!res.writableEnded)controller.abort();};res.on('close',cancel);
     const queuedAt=performance.now();
     if(active){
@@ -88,13 +93,13 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         if(!['on','off'].includes(vad))throw fail(400,'Cấu hình VAD không hợp lệ.');
         const type=(req.headers['content-type']||'').split(';')[0].toLowerCase();
         if(!['audio/webm','audio/ogg','audio/mp4','audio/wav','video/webm','video/mp4'].includes(type))throw fail(415,'Định dạng thu âm không hỗ trợ.');
-        const audio=await body(req,3*1024*1024,controller.signal);
+        const audio=await body(req,maxBytes,controller.signal);
         if(!audio.length)throw fail(400,'Không có âm thanh.');
         const query=new URLSearchParams({language});
         query.set('vad',vad);
         const r=await fetcher(stt+'/transcribe?'+query,{method:'POST',headers:{'Content-Type':type},body:audio,signal:controller.signal});
         const data=await r.json();
-        if(!r.ok){if(r.status===400||r.status===413)throw fail(r.status,'Âm thanh không hợp lệ hoặc quá dài.');throw fail(503,'STT đang bận hoặc không sẵn sàng.');}
+        if(!r.ok){if(r.status===400||r.status===413)throw fail(r.status,'Âm thanh không hợp lệ hoặc quá 120 giây.');throw fail(503,'STT đang bận hoặc không sẵn sàng.');}
         // Return numeric/technical diagnostics, never log audio or transcript.
         const diagnostics={...data.diagnostics,uploadBytes:audio.length,uploadMime:type,language,vad:vad==='on'};
         const ms=Math.round(performance.now()-start);
@@ -104,7 +109,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
           const message=code==='SILENT_AUDIO'?'Bản thu không có tín hiệu âm thanh. Kiểm tra mic đã chọn và nghe lại bản thu.':code==='NO_SPEECH_AFTER_VAD'?'Whisper VAD không giữ lại đoạn có tiếng nói. Nghe lại bản thu; nếu có lời nói, thử lại không VAD trong debug.':'Whisper trả transcript rỗng. Nghe lại bản thu và kiểm tra ngôn ngữ.';
           return json(res,422,{error:message,code,diagnostics,ms,queueMs});
         }
-        return json(res,200,{text:data.text.slice(0,1000),ms,queueMs,diagnostics,inferenceMs:diagnostics.inferenceMs});
+        return json(res,200,{text:data.text,requiresReview:data.text.length>1000,ms,queueMs,diagnostics,inferenceMs:diagnostics.inferenceMs});
       }
       if(!(req.headers['content-type']||'').startsWith('application/json'))throw fail(415,'Cần JSON.');
       let input;try{input=JSON.parse((await body(req,24*1024,controller.signal)).toString('utf8'));}catch(e){if(e.status)throw e;throw fail(400,'JSON không hợp lệ.');}
@@ -121,9 +126,16 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         return res.end(audio);
       }
       if(!input||typeof input.text!=='string'||!input.text.trim()||input.text.length>1000)throw fail(400,'Câu trả lời hoặc trình độ không hợp lệ.');
-      const session=practice(input,context,output);
+      const levelConfig=resolve(input);
+      if(!levelConfig)throw fail(400,'Ngôn ngữ hoặc khoảng trình độ không hợp lệ.');
+      const session=practice({...input,level:levelConfig.currentLevel},context,output);
       if(!session || 'system' in input || 'prompt' in input || 'systemPrompt' in input)throw fail(400,'Ngôn ngữ, trình độ hoặc tình huống không hợp lệ.');
-      const {system,teacher}=session;
+      const {teacher}=session;
+      const adaptive=!teacher && levelConfig.levelMode!=='fixed';
+      const format=adaptive ? {...schema,properties:{...schema.properties,difficulty:{type:'string',enum:['up','hold','down']}},
+        required:[...schema.required,'difficulty']} : schema;
+      const system=session.system+(adaptive?'\ndifficulty: up for rich vocabulary, complex syntax and relevant answers above current difficulty; down only for clear struggle. Otherwise hold, especially for short replies, transcription uncertainty or off-topic speech. Never judge pronunciation.':'')+
+        (input.text.length>450?'\nFor long input leave corrected empty and respond concisely.':'');
       const history=Array.isArray(input.history)?input.history.slice(-6).filter(x=>x&&typeof x.user==='string'&&typeof x.ai==='string').map(x=>({user:x.user.slice(0,1000),ai:x.ai.slice(0,600)})):[];
       // Bound history by characters as well as turns to leave context for output.
       const budget=Math.min(context,2*(context-output)-system.length-input.text.length-200);
@@ -136,7 +148,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         out=null;
         try{
           data=await complete({...config,model},fetcher,[{role:'system',content:instruction},
-            {role:'user',content:JSON.stringify({history,utterance:input.text.trim()})}],schema,attempt?0:0.3,controller.signal);
+            {role:'user',content:JSON.stringify({history,utterance:input.text.trim()})}],format,attempt?0:0.3,controller.signal);
           out=JSON.parse(data.content??'null');
         }catch(error){if(!(error instanceof SyntaxError))throw error;}
         if(out&&['reply','corrected','feedback'].every(k=>typeof out[k]==='string'&&!/<\/?think\b/i.test(out[k]))&&out.reply.trim())break;
@@ -145,7 +157,8 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       // An unchanged sentence must not be accompanied by an invented correction.
       if(teacher){out.corrected='';out.feedback='';}
       else if(out.corrected.trim()===input.text.trim())out.feedback='AI không đề xuất sửa ngữ pháp cho câu này.';
-      return json(res,200,{reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,inferenceMs:data.inferenceMs,tokens:data.tokens,tps:data.tps});
+      const difficulty=adaptive && ['up','hold','down'].includes(out.difficulty)?out.difficulty:undefined;
+      return json(res,200,{difficulty,reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,inferenceMs:data.inferenceMs,tokens:data.tokens,tps:data.tps});
     }catch(e){json(res,controller.signal.aborted?504:e.status||503,{error:controller.signal.aborted?'Hết thời gian chờ AI.':e.status?e.message:'Không kết nối được AI local. Kiểm tra terminal.'});}
     finally{clearTimeout(deadline);res.off('close',cancel);const next=queue.shift();if(next)next.resolve();else active=false;}
   });

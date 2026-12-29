@@ -1,4 +1,6 @@
-# Lingua Talk V2.1
+# Lingua Talk V2.2
+
+[Hướng dẫn V2.2](GUIDE-V2.2.md) · Thiết lập lần đầu, tự điều chỉnh độ khó, Smart Voice, duyệt lời nói và luyện rảnh tay.
 
 Ứng dụng luyện hội thoại tiếng Đức hoặc tiếng Anh theo lượt: microphone → faster-whisper Small CPU INT8 → Qwen3 qua Ollama hoặc LM Studio → Kokoro CPU hoặc SpeechSynthesis theo ngôn ngữ đã chọn. Frontend HTML/CSS/JavaScript, backend Node.js, không database và không cần npm install.
 
@@ -17,7 +19,7 @@ Lệnh này khởi động provider đã chọn, Whisper, Kokoro nếu có và w
 Cần Node.js 22+, Git và PowerShell. `setup.ps1` có thể cài Python 3.11/Ollama bằng WinGet nếu thiếu; không thay đổi driver, firewall hay BIOS. Nguồn chính thức: [Python](https://www.python.org/downloads/release/python-3119/), [Ollama](https://ollama.com/download/windows), [ngrok](https://ngrok.com/download/windows).
 
 ```powershell
-git clone -b feature/local-ai-performance https://github.com/hoangbao179/deutsch-talk.git
+git clone -b feature/conversation-experience-v22 https://github.com/hoangbao179/deutsch-talk.git
 cd deutsch-talk
 .\scripts\setup.ps1
 .\scripts\start.ps1
@@ -49,7 +51,7 @@ Meter và recorder độc lập: nếu AudioContext suspended hoặc meter lỗi
 
 Nếu nghe im lặng: xem mic thực dùng, track enabled/muted/readyState, PCM RMS/peak/channel. Nếu PCM hoàn toàn 0, kiểm tra đúng input / mute / mức input thiết bị. Nếu PCM có tín hiệu nhưng loa im lặng, kiểm tra tab mute / loa / tai nghe / volume hệ điều hành. Thử so sánh xử lý âm thanh tắt/bật. Localhost và ngrok có quyền và device IDs riêng theo origin; không coi việc ID khác nhau giữa hai origin là lỗi capture.
 
-## Cấu hình V2.1 trên Windows
+## Cấu hình V2.2 trên Windows
 
 Giữ nguyên `.env` cũ để dùng Ollama. Nếu muốn dùng cấu hình chuẩn, đặt một dòng `AI_PROFILE=ECO` hoặc `AI_PROFILE=BALANCED` trong `.env`. Có thể chọn tạm trong PowerShell với `$env:AI_PROFILE="BALANCED"` hoặc `$env:AI_PROFILE="ECO"`. Chạy `npm run stop` trước khi đổi, sau đó `npm run setup` khi cần chuẩn bị tài nguyên lần đầu và `npm run dev` để khởi động.
 
@@ -115,10 +117,10 @@ Mặc định `de` và `free-talk` nếu bỏ qua hai trường tương ứng. C
 Mở [Lingua Talk local](http://localhost:31789), hoặc dùng link ngrok đang chạy. Chọn **Đức / Anh** rồi thử:
 
 1. Nhấn **microphone lớn** lần đầu và nói.
-2. Nhấn **microphone lớn** lần nữa để kết thúc. Audio player xuất hiện ngay trong bubble của bạn; nhấn Play để nghe bản thu.
+2. Chờ hết khoảng lặng hoặc nhấn **Xong** để kết thúc. Audio player xuất hiện ngay trong bubble của bạn; nhấn Play để nghe bản thu.
 3. Whisper tự nhận diện và đặt transcript dưới player; Qwen trả lời rồi engine đã chọn phát giọng AI. Hệ thống chờ bạn nhấn mic cho lượt kế tiếp.
 
-Auto Conversation, VAD và phát hiện khoảng lặng đã tắt trong luồng chính. Giới hạn an toàn mỗi bản thu là 25 giây. Không cần bấm gửi Whisper hoặc transcript. Dòng nhỏ dưới mic nhắc **Nhấn lại để dừng nói** khi đang thu. **Nhập text** mở ô nhập dự phòng; Cài đặt có **Hủy xử lý hiện tại · giữ bản thu** nếu cần hủy request hoặc dừng giọng AI.
+Smart Voice dùng WebRTC VAD trong trình duyệt. Chọn Thủ công để tự dừng từng lượt hoặc dùng chế độ rảnh tay để mic mở sau khi AI đọc xong. **Nhập text** mở ô nhập dự phòng; Cài đặt có **Hủy xử lý hiện tại · giữ bản thu** nếu cần hủy request hoặc dừng giọng AI.
 
 Sửa ngữ pháp ngắn được đặt dưới câu AI khi model thực sự đề xuất thay đổi; câu không đổi không có một bubble nhận xét riêng. Transcript gốc vẫn được giữ trong chat; nếu chỉnh sửa/gửi lại bằng text thì đó là một bubble mới.
 
@@ -200,7 +202,7 @@ Script kiểm tra health và ngrok config rồi chỉ tunnel web; nhấn Ctrl+C 
 
 ## Giới hạn
 
-Dành cho demo nhóm nhỏ. Audio upload tối đa 3 MiB, client thu tối đa 25 giây, decoder dừng ở 30 giây. Giới hạn queue/rate dùng chung giữa người thử, không phải quota từng người. Timeout hủy HTTP tới upstream; inference native Whisper đã bắt đầu có thể tiếp tục tới khi hoàn tất. Lịch sử chỉ ở RAM/tab, không có tài khoản cá nhân hay lưu hội thoại.
+Dành cho demo nhóm nhỏ. Audio upload tối đa 6 MiB, client thu tối đa 120 giây, decoder giới hạn 121 giây để bù sai số codec. Giới hạn queue/rate dùng chung giữa người thử, không phải quota từng người. Timeout hủy HTTP tới upstream; inference native Whisper đã bắt đầu có thể tiếp tục tới khi hoàn tất. Lịch sử chỉ ở RAM/tab, không có tài khoản cá nhân hay lưu hội thoại.
 
 Prompt và schema giảm lỗi nhưng không bảo đảm AI luôn sửa đúng, không bị prompt injection hay dùng ngữ pháp Đức hoàn hảo. Không dùng như chấm thi tự động. Số đo mẫu ngắn không chứng minh phục vụ 100–200 người. Đánh giá nhận tiếng Đức giọng Việt cần audio thực tế và người đánh giá.
 

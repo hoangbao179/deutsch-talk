@@ -33,7 +33,7 @@ test('validation, oversize and safe DOM delivery',async t=>{
  assert.equal((await fetch(base+'/api/chat',{method:'POST',headers,body:'{'})).status,400);
  assert.equal((await fetch(base+'/api/chat',{method:'POST',headers,body:'x'.repeat(25000)})).status,413);
  assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'text/plain'},body:'bad'})).status,415);
- assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:Buffer.alloc(3*1024*1024+1)})).status,413);
+ assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:Buffer.alloc(6*1024*1024+1)})).status,413);
  assert.equal((await fetch(base+'/api/transcribe',{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:''})).status,400);
  const ui=await fetch(base,{headers});assert.match(ui.headers.get('content-security-policy'),/frame-ancestors 'none'/);
 });
@@ -195,4 +195,31 @@ test('TTS gateway validates input, restricts URLs and returns WAV only',async t=
  const r=await post({url:'http://example.org'});
  assert.equal(r.headers.get('content-type'),'audio/wav');assert.equal(calls,1);
  assert.deepEqual(Buffer.from(await r.arrayBuffer()),wav);
+});
+
+test('adaptive requests reuse one generation and ignore invalid assessment',async t=>{
+ const calls=[];
+ const {base,post}=await fixture(t,{fetcher:async(_,opts)=>{
+   calls.push(JSON.parse(opts.body));
+   return Response.json({message:{content:JSON.stringify({reply:'Of course.',feedback:'',corrected:'',difficulty:calls.length===1?'up':'unknown'})}});
+ }});
+ const input={language:'en',levelMode:'auto',minLevel:'A1',maxLevel:'C2',currentLevel:'A1',text:'I enjoy cooking for my friends.'};
+ for(const invalid of [{language:'de'},{currentLevel:'A0'},{levelMode:'oops'},{minLevel:'B1'},{level:'A2'}]){
+   assert.equal((await post({...input,...invalid})).status,400);
+ }
+ assert.equal((await (await post(input)).json()).difficulty,'up');
+ const data=await (await post({...input,levelMode:'range',maxLevel:'A2'})).json();
+ assert.equal(data.difficulty,undefined);assert.equal(data.reply,'Of course.');
+ assert.equal(calls.length,2);
+ assert.ok(calls[0].format.required.includes('difficulty'));
+ const file=await fetch(base+'/libfvad-2.0.7.wasm');
+ assert.match(file.headers.get('cache-control'),/immutable/);
+ assert.equal(file.headers.get('content-type'),'application/wasm');
+ assert.equal((await file.arrayBuffer()).byteLength,15331);
+});
+test('long transcripts are returned intact for review',async t=>{
+ const text='Hello '.repeat(450);
+ const {base,headers}=await fixture(t,{fetcher:async()=>Response.json({text})});
+ const data=await (await fetch(base+'/api/transcribe?language=en',{method:'POST',headers:{...headers,'Content-Type':'audio/webm'},body:'audio'})).json();
+ assert.equal(data.text,text);assert.equal(data.requiresReview,true);
 });

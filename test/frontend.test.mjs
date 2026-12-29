@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const sources=await Promise.all(['catalog.js','audio-core.js','app.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
+const sources=await Promise.all(['catalog.js','audio-core.js','conversation.js','experience.js','app.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
 const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve();};
 async function browser(localStorage={getItem:()=>'{"language":"de"}',setItem(){}}){
  const elements=new Map(),tracks=[],constraints=[],calls=[],recorders=[],contexts=[],worklets=[],utterances=[],revoked=[],createdWhileLive=[];
@@ -10,7 +10,7 @@ async function browser(localStorage={getItem:()=>'{"language":"de"}',setItem(){}
  function element(id=''){
   const values={level:'A1',language:'de',mode:'auto',threshold:'-42',silence:'1800'};
   return {id,value:values[id]||'',checked:['autoplay','autosend','previewFirst','micProcessing'].includes(id),disabled:false,textContent:'',children:[],options:[],width:800,height:110,hidden:false,
-   append(...xs){this.children.push(...xs);},replaceChildren(...xs){this.children=xs;this.options=xs;},add(x){this.options.push(x);},get length(){return this.options.length;},
+   append(...xs){for(const x of xs)if(typeof x==='object')x.parent=this;this.children.push(...xs);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},replaceChildren(...xs){this.children=xs;this.options=xs;},add(x){this.options.push(x);},get length(){return this.options.length;},
    setAttribute(key,value){this[key]=value;},focus(){this.focused=true;},pause(){this.paused=true;},load(){},removeAttribute(key){delete this[key];},async play(){this.paused=false;this.onplay?.();},getContext(){return {clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};}};
  }
  const get=id=>{if(!elements.has(id))elements.set(id,element(id));return elements.get(id);};
@@ -33,12 +33,12 @@ async function browser(localStorage={getItem:()=>'{"language":"de"}',setItem(){}
  }
  const synth={voices:[],getVoices(){return this.voices;},addEventListener(){},cancel(){},speak(u){utterances.push(u);}};
  const harness={response:null,delayMic:null};
- const context=vm.createContext({localStorage,document:{getElementById:get,createElement:()=>element(),createElementNS:()=>element(),addEventListener(){},hidden:false},Option:class{constructor(text,value){this.text=text;this.value=value;}},window:{MediaRecorder:Recorder,AudioContext:Context,AudioWorkletNode:Worklet,speechSynthesis:synth,addEventListener(){}},navigator:{mediaDevices:{async getUserMedia(c){constraints.push(c);if(harness.delayMic)await harness.delayMic;const track={label:'USB microphone',enabled:true,muted:false,readyState:'live',stops:0,getSettings:()=>({deviceId:'selected-mic',sampleRate:48000,channelCount:1}),stop(){this.stops++;this.readyState='ended';}};tracks.push(track);return {getTracks:()=>[track],getAudioTracks:()=>[track]};},async enumerateDevices(){return [{kind:'audioinput',deviceId:'selected-mic',label:'USB mic'}];},addEventListener(){}}},MediaRecorder:Recorder,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},Blob,AbortSignal,AbortController,DOMException,URLSearchParams,URL:{createObjectURL:()=> {createdWhileLive.push(tracks.at(-1)?.stops===0);return 'blob:test-'+(++serial);},revokeObjectURL:url=>revoked.push(url)},performance:{now:()=>now},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>0,requestAnimationFrame:fn=>{const id=++serial;frames.set(id,fn);return id;},cancelAnimationFrame:id=>frames.delete(id),fetch:async(path,opts)=>{calls.push({path,opts});if(harness.response)return harness.response(path,opts);return Response.json(path==='/api/health'?{ok:true}:path.startsWith('/api/transcribe')?{text:'Ich lernen Deutsch.',ms:20,diagnostics:{rms:.02}}:{corrected:'Ich lerne Deutsch.',feedback:'Sửa động từ.',reply:'Warum lernst du Deutsch?',ms:30,queueMs:0,tokens:15,tps:100});}});
+ const context=vm.createContext({localStorage,document:{getElementById:get,createElement:()=>element(),createElementNS:()=>element(),addEventListener(name,fn){this[name]=fn;},hidden:false},Option:class{constructor(text,value){this.text=text;this.value=value;}},window:{MediaRecorder:Recorder,AudioContext:Context,AudioWorkletNode:Worklet,speechSynthesis:synth,addEventListener(){}},navigator:{mediaDevices:{async getUserMedia(c){constraints.push(c);if(harness.delayMic)await harness.delayMic;const track={label:'USB microphone',enabled:true,muted:false,readyState:'live',stops:0,getSettings:()=>({deviceId:'selected-mic',sampleRate:48000,channelCount:1}),stop(){this.stops++;this.readyState='ended';}};tracks.push(track);return {getTracks:()=>[track],getAudioTracks:()=>[track]};},async enumerateDevices(){return [{kind:'audioinput',deviceId:'selected-mic',label:'USB mic'}];},addEventListener(){}}},MediaRecorder:Recorder,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},Blob,AbortSignal,AbortController,DOMException,URLSearchParams,URL:{createObjectURL:()=> {createdWhileLive.push(tracks.at(-1)?.stops===0);return 'blob:test-'+(++serial);},revokeObjectURL:url=>revoked.push(url)},performance:{now:()=>now},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:()=>0,requestAnimationFrame:fn=>{const id=++serial;frames.set(id,fn);return id;},cancelAnimationFrame:id=>frames.delete(id),fetch:async(path,opts)=>{calls.push({path,opts});if(harness.response)return harness.response(path,opts);return Response.json(path==='/api/health'?{ok:true}:path.startsWith('/api/transcribe')?{text:'Ich lernen Deutsch.',ms:20,diagnostics:{rms:.02}}:{corrected:'Ich lerne Deutsch.',feedback:'Sửa động từ.',reply:'Warum lernst du Deutsch?',ms:30,queueMs:0,tokens:15,tps:100});}});
  for(const source of sources)vm.runInContext(source,context);await settle();
  async function advance(ms){const end=now+ms;while(true){const item=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;now=item[1].at;timers.delete(item[0]);item[1].fn();await settle();}now=end;await settle();}
  async function pcm(level,ms){for(let passed=0;passed<ms;passed+=64){now+=64;worklets.at(-1)?.port.onmessage?.({data:new Float32Array(1024).fill(level)});await settle();}}
  async function frame(level){amplitude=level;now+=16;const pending=[...frames.values()];frames.clear();for(const fn of pending)fn();await settle();}
- return {get,tracks,constraints,calls,recorders,contexts,worklets,utterances,revoked,createdWhileLive,synth,harness,context,advance,pcm,frame,state:()=>vm.runInContext('state',context)};
+ return {timers,frames,get,tracks,constraints,calls,recorders,contexts,worklets,utterances,revoked,createdWhileLive,synth,harness,context,advance,pcm,frame,state:()=>vm.runInContext('state',context)};
 }
 function voices(b){b.synth.voices=[{lang:'de-DE',voiceURI:'de',name:'German',localService:true},{lang:'en-US',voiceURI:'en',name:'English',localService:true}];}
 
@@ -67,7 +67,7 @@ test('Whisper empty/error and Ollama failure remain attached to the original aud
  for(const failure of ['empty','timeout','llm']){
   const b=await browser();b.get('autoplay').checked=false;
   b.harness.response=async(path,opts)=>{if(path.startsWith('/api/transcribe')){if(failure==='empty')return Response.json({error:'Bản thu im lặng',code:'SILENT_AUDIO',diagnostics:{rms:0,peak:0}},{status:422});if(failure==='timeout')return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(new DOMException('Timeout','AbortError')),{once:true}));return Response.json({text:'Hello!',ms:20});}return Response.json({error:'Ollama offline'},{status:503});};
-  await b.get('talk').onclick();await b.get('talk').onclick();await settle();if(failure==='timeout')await b.advance(70000);
+  await b.get('talk').onclick();await b.get('talk').onclick();await settle();if(failure==='timeout')await b.advance(130000);
   const turn=vm.runInContext('turns[0]',b.context),url=turn.url;assert.equal(turn.audio.src,url);assert.equal(turn.error.hidden,false);assert.equal(b.revoked.length,0);if(failure==='llm')assert.equal(turn.transcript.textContent,'Hello!');
   const sttCalls=b.calls.filter(x=>x.path.startsWith('/api/transcribe')).length;
   if(failure==='llm')assert.equal(turn.retry.textContent,'Thử lại AI');
@@ -104,8 +104,8 @@ test('cancelling while voices load never plays stale AI after a new recording st
  const reply=vm.runInContext('replies[0]',b.context),play=reply.replay.onclick();await settle();
  await b.get('talk').onclick();voices(b);await b.advance(100);await play;assert.equal(b.utterances.length,0);assert.equal(b.state(),'RECORDING');
 });
-test('a suspended waveform meter cannot prevent raw recording and the 25s safety stop preserves audio',async()=>{
- const b=await browser();b.harness.blockMeter=true;b.get('autoplay').checked=false;await b.get('talk').onclick();assert.equal(b.recorders[0].state,'recording');await b.advance(25000);await b.recorders[0].done;await settle();
+test('a suspended waveform meter cannot prevent raw recording and the 60s safety stop preserves audio',async()=>{
+ const b=await browser();b.harness.blockMeter=true;b.get('autoplay').checked=false;await b.get('talk').onclick();assert.equal(b.recorders[0].state,'recording');await b.advance(60000);await b.recorders[0].done;await settle();
  assert.equal(vm.runInContext('turns.length',b.context),1);assert.equal(b.tracks[0].stops,1);assert.equal(b.worklets.length,0);
 });
 test('cancelling microphone permission and clearing a conversation suppress late callbacks',async()=>{
@@ -240,4 +240,117 @@ test('Kokoro late response is discarded, error falls back once, replay and mic r
  assert.equal(players[1].paused,true);
  assert.equal(b.revoked.length,2);assert.equal(b.utterances.length,1);
  assert.equal(b.state(),'RECORDING');
+});
+
+const inspect=(b,code)=>vm.runInContext(code,b.context);
+const vadWasm=await WebAssembly.compile(await readFile(new URL('../public/libfvad-2.0.7.wasm',import.meta.url)));
+function vad(b){
+ b.context.wasm=vadWasm;
+ inspect(b,'vadModule=wasm;controls()');
+}
+async function say(b){
+ await settle();
+ inspect(b,'for(let i=0;i<14;i++)capture.gate.frame(true,performance.now());capture.gate.frame(false,performance.now())');
+ await b.frame(0);
+}
+test('first run, existing preferences, device denial and private sample',async()=>{
+ const b=await browser({getItem:()=>null,setItem(){}});
+ assert.equal(inspect(b,'prefs.selection'),'auto');
+ assert.equal(b.tracks.length,0);
+ b.context.navigator.mediaDevices.getUserMedia=async()=>{throw Error('denied')};
+ await b.get('permission').onclick();
+ assert.equal(b.state(),'ERROR');assert.equal(b.get('talk').disabled,false);
+ const old=await browser({getItem:()=>JSON.stringify({language:'de',level:'B1',mic:'selected-mic',voices:{de:'voice'},rate:1.1}),setItem(){}});
+ assert.equal(old.get('mic').value,'selected-mic');assert.equal(inspect(old,'prefs.selection'),'fixed');
+ await old.get('sample').onclick();await old.advance(5000);
+ assert.equal(old.tracks[0].stops,1);assert.equal(old.get('chat').children.length,0);
+ assert.equal(old.calls.filter(c=>c.opts?.method==='POST').length,0);
+ assert.equal(old.get('sampleAudio').hidden,false);
+});
+test('range and manual difficulty preserve history, audio and respect bounds',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;
+ b.get('learning').value='A2–B1';b.get('learning').onchange();
+ await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ b.get('harder').onclick();b.get('harder').onclick();
+ await send(b,'Hallo');
+ assert.equal(latestChat(b).level,'B1');assert.equal(latestChat(b).history.length,1);
+ b.get('easier').onclick();b.get('easier').onclick();
+ assert.equal(inspect(b,'plan.currentLevel'),'A2');assert.equal(b.revoked.length,0);
+});
+test('each recording limit stops once, including concurrent finish',async()=>{
+ for(const duration of [30,60,120]){
+  const b=await browser();b.get('autoplay').checked=false;
+  b.get('duration').value=duration;b.get('duration').onchange();
+  await b.get('talk').onclick();await b.advance(duration*1000-5016);await b.frame(0);
+  assert.equal(b.get('remaining')['data-tone'],'end');
+  const atLimit=b.advance(5000);await inspect(b,'finishCapture()');await atLimit;
+  assert.equal(b.recorders.length,1);assert.equal(b.tracks[0].stops,1);
+  assert.equal(b.calls.filter(c=>c.path.startsWith('/api/transcribe')).length,1);
+ }
+});
+test('countdown clears on resumed speech, discard and redo never upload old audio',async()=>{
+ const b=await browser();vad(b);
+ await b.get('talk').onclick();await say(b);
+ assert.equal(b.get('countdown').hidden,false);
+ inspect(b,'capture.gate.frame(true,performance.now())');await b.frame(0);
+ assert.equal(b.get('countdown').hidden,true);
+ await b.advance(2000);await b.frame(0);assert.equal(b.tracks[0].stops,0);
+ await say(b);await b.get('redo').onclick();
+ assert.equal(b.tracks.length,2);assert.equal(b.tracks[0].stops,1);
+ await say(b);await b.get('discard').onclick();
+ assert.equal(b.tracks[1].stops,1);assert.equal(b.get('chat').children.length,0);
+ assert.equal(b.calls.filter(c=>c.opts.method==='POST').length,0);
+ assert.equal(b.timers.size,0);assert.equal(b.frames.size,0);
+});
+test('no speech and short impulses do not upload, hidden tab cannot resume',async()=>{
+ const b=await browser();vad(b);
+ await b.get('talk').onclick();await settle();
+ inspect(b,'capture.gate.frame(true,1);capture.gate.frame(false,20)');
+ await b.advance(15000);await b.frame(0);
+ assert.equal(b.tracks[0].stops,1);assert.equal(b.get('chat').children.length,0);
+ await b.get('talk').onclick();b.context.document.hidden=true;
+ b.context.document.visibilitychange();await settle();
+ b.context.document.hidden=false;b.context.document.visibilitychange();await settle();
+ assert.equal(b.tracks.length,2);assert.equal(b.tracks[1].stops,1);
+ assert.equal(b.calls.filter(c=>c.opts.method==='POST').length,0);
+});
+test('draft edits, undo paired audio plus reply and restore prior context',async()=>{
+ const b=await browser();b.get('autoplay').checked=false;
+ await send(b,'First');
+ b.get('review').checked=true;b.get('review').onchange();
+ await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ assert.equal(b.state(),'REVIEWING');assert.equal(b.calls.filter(c=>c.path==='/api/chat').length,1);
+ const t=inspect(b,'draft');t.editor.value='Edited';t.editor.oninput();
+ await t.submit.onclick();assert.equal(latestChat(b).text,'Edited');
+ assert.equal(t.original,'Ich lernen Deutsch.');assert.equal(t.metadata.edited,true);
+ await t.undo.onclick();
+ assert.equal(b.get('chat').children.length,2);
+ assert.deepEqual(b.revoked,[t.url]);await send(b,'After');
+ assert.deepEqual(latestChat(b).history.map(x=>x.user),['First']);
+ await b.get('talk').onclick();await b.get('talk').onclick();await settle();
+ const draft=inspect(b,'draft');await draft.remove.onclick();
+ assert.equal(b.revoked.length,2);assert.equal(inspect(b,'draft'),null);
+});
+test('hands-free: five turns, no live tracks during speech, pause neutralizes late end',async()=>{
+ const b=await browser();voices(b);vad(b);
+ const start=b.get('hands').onclick();await settle();
+ assert.equal(b.tracks.length,0);b.utterances[0].onend();await start;
+ for(let i=0;i<5;i++){
+  assert.equal(b.tracks.length,i+1);
+  await say(b);await b.advance(1500);await b.frame(0);await settle();
+  assert.equal(b.state(),'SPEAKING');
+  assert.equal(b.tracks[i].stops,1);
+  if(i<4){b.utterances.at(-1).onend();await settle();}
+ }
+ await b.get('pause').onclick();b.utterances.at(-1).onend();await settle();
+ assert.equal(b.state(),'PAUSED');assert.equal(b.tracks.length,5);
+ assert.equal(b.calls.filter(c=>c.path==='/api/chat').length,5);
+ assert.equal(b.frames.size,0);assert.equal(b.timers.size,0);
+ await b.get('resume').onclick();assert.equal(b.tracks.length,6);
+ await b.get('endHands').onclick();assert.equal(b.tracks[5].stops,1);
+});
+test('hands-free speech error pauses without recording',async()=>{
+ const b=await browser();voices(b);vad(b);
+ const opening=b.get('hands').onclick();await settle();b.utterances[0].onerror();await opening;
+ assert.equal(b.state(),'PAUSED');assert.equal(b.tracks.length,0);
 });

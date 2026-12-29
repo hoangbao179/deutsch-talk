@@ -110,3 +110,97 @@ pre{font-size:12px}
   footer:has(textarea:focus) .actions{display:none}
   footer:has(textarea:focus) #status:empty{display:none}
 }
+
+.selectors{display:grid;gap:10px;margin:16px 6px;padding-bottom:16px}
+.selectors details{margin:0;padding:0;border:0;font-size:13px;color:var(--muted)}
+.pair,#sessionControls,.wizardActions,#starters,.turnTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+.pair button,#sessionControls button,.turnTools button,#starters button,#testMic{font-size:13px;padding:7px 12px}
+.pair button{flex:1}
+#difficulty,#sampleStatus,#elapsed,#waiting{font-size:13px;color:var(--ink)}
+#newChat{padding:9px}
+#sessionControls,#starters,#testMic{margin-top:10px}
+#starters button,#modeChoice,#testMic{background:transparent;color:var(--muted)}
+.compact #starters,.compact #testMic{display:none}
+#hands,#resume,#next,.draft .accept{background:var(--ink);color:white}
+#recordInfo{max-width:520px;margin:auto}
+#elapsed{font-variant-numeric:tabular-nums}
+progress{flex:1;min-width:0;height:9px;display:block}
+#remaining[data-tone=soon]{accent-color:#ce860d}
+#remaining[data-tone=end]{accent-color:#ce3951}
+#silenceSlot{height:40px}
+#silence{width:100%;accent-color:#129889}
+#waiting{color:#116959}
+#discard,#redo{width:auto;padding:0 12px;border-radius:14px;font-size:14px}
+#discard{justify-self:end}
+#redo{justify-self:start}
+#recordInfo:not([hidden])~.actions{margin-top:12px}
+footer{padding-top:6px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+footer:has(#recordInfo:not([hidden])) #talk svg{display:none}
+footer:has(#recordInfo:not([hidden])) #talk:after{content:attr(data-label);font-weight:600}
+#status{max-height:3em;overflow:auto}
+dialog{border:1px solid var(--line);border-radius:22px;width:min(560px,94vw);max-height:94dvh;color:inherit;padding:26px;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#22244359;backdrop-filter:blur(5px)}
+dialog .brand{padding:0;font-size:18px}
+#stepNumber{margin-left:auto;color:var(--muted);font-size:13px;letter-spacing:0}
+dialog h2{margin:22px 0;font-size:24px;letter-spacing:-.5px}
+.wizardActions{justify-content:flex-end;margin-top:18px}
+#back{margin-right:auto}
+#languages,#bands{display:grid;gap:9px}
+#languages{grid-template-columns:1fr 1fr}
+#bands button,#languages button{text-align:left;display:block;padding:12px 15px}
+dialog button[aria-pressed=true]{border-color:var(--ink);color:var(--ink);background:#f2f1ff;box-shadow:inset 0 0 0 1px var(--ink)}
+dialog button small{display:block;font-weight:400;color:var(--muted);margin-top:3px}
+#audioOptions>*+*,#soundCheck>*{margin-top:10px}
+#signal{width:100%;display:block}
+#sampleAudio,.draft textarea{width:100%}
+.settings-panel h3,#audioOptions h3{font-size:16px;color:inherit;margin:18px 0 8px}
+#soundStep button{padding:8px 10px;font-size:14px}
+.bubble .turnTools{justify-content:flex-start}
+.bubble .turnTools button{white-space:normal}
+.bubble .turnMenu{border:0;padding:0;background:transparent;font-size:13px;margin:8px 0 0}
+.draft{width:min(490px,100%);font-size:14px}
+.draft textarea{font-size:16px;margin-top:10px}
+@media(max-width:760px){
+  #badge{display:block;font-size:11px}
+  header{gap:3px}
+  #newChat,#menu,#settingsToggle{padding:7px}
+  #connection{max-width:68px}
+  #sessionControls button{padding:7px 10px}
+  .actions{gap:16px}
+  #wizard{padding:17px}
+  dialog h2{font-size:21px;margin:16px 0}
+  #bands button,#languages button,.wizardActions button{font-size:14px;padding:10px}
+  #starters button{padding:6px 8px}
+  #feed{padding-block:4px}
+  .art{width:210px}
+  .intro{padding:8px 0}
+  #talk{width:68px;height:68px}
+  footer:has(#recordInfo:not([hidden])) #micHint{display:none}
+}
+@media(max-height:570px){
+  footer:has(textarea:focus) #sessionControls,footer:has(textarea:focus) #micHint{display:none}
+  #waveform{height:26px}
+  #sessionControls{margin:3px}
+}
+
+[hidden]{display:none!important}
+#talk{grid-column:2;grid-row:1}
+#soundToggle,#stop,#redo{grid-column:3;grid-row:1}
+#discard,#textToggle{grid-column:1;grid-row:1}
+.actions:has(#talk[hidden]){display:none}
+#recordInfo:not([hidden])~#status{height:1.6em}
+#wizard .wizardActions{position:sticky;bottom:-1px;background:white;padding:10px 0 2px}
+#wizard #soundStep .button-link,#wizard #micProcessing,#wizard .check,#wizard #reloadVoices,#wizard #defaultRate{display:none}
+#wizard #audioOptions h3{margin:10px 0 0}
+#wizard #sampleStatus{font-size:12px}
+#wizard select{padding:7px;margin-top:3px}
+#wizard #audioOptions>*+*{margin-top:6px}
+#wizard #permission,#wizard #sample{padding:7px 11px}
+#wizard #soundCheck{margin-top:0}
+#wizard #stepTitle{margin-bottom:12px}
+#wizard #stepNumber{letter-spacing:0}
+#sessionControls button{line-height:1.3}
+#recordInfo:not([hidden])~#micHint{display:none}
+#recordInfo:not([hidden])~.actions #talk{background:var(--ink);box-shadow:0 0 0 6px #eeedff}
+#recordInfo:not([hidden])~.actions{margin-bottom:8px}
+#starters{gap:5px}

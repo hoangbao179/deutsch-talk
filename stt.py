@@ -49,12 +49,12 @@ def decode_bounded(raw, with_info=False):
             source["sourceChannels"] = len(frame.layout.channels)
             for output in resampler.resample(frame):
                 total += output.samples
-                if total > 16000 * 30:
+                if total > 16000 * 121:
                     raise ValueError("Audio too long")
                 chunks.append(output.to_ndarray().reshape(-1))
         for output in resampler.resample(None):
             total += output.samples
-            if total > 16000 * 30:
+            if total > 16000 * 121:
                 raise ValueError("Audio too long")
             chunks.append(output.to_ndarray().reshape(-1))
     if not total:
@@ -105,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self.send_json(400, {"error": "Invalid length"})
-        if not 0 < size <= 3 * 1024 * 1024:
+        if not 0 < size <= 6 * 1024 * 1024:
             return self.send_json(413, {"error": "Invalid size"})
         if not lock.acquire(blocking=False):
             return self.send_json(429, {"error": "Busy"})
@@ -118,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 audio, diagnostics = decode_bounded(raw, with_info=True)
             except Exception:
-                return self.send_json(400, {"error": "Invalid audio or duration over 30 seconds"})
+                return self.send_json(400, {"error": "Invalid audio or duration over 120 seconds plus codec padding"})
             diagnostics.update({"language": language, "vad": vad == "on", "uploadBytes": size})
             if not np.any(audio):
                 return self.send_json(200, {"text": "", "code": "SILENT_AUDIO", "diagnostics": diagnostics,
@@ -141,5 +141,6 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 if __name__ == "__main__":
-    print("Whisper ready: http://127.0.0.1:8001", flush=True)
-    BoundedServer(("127.0.0.1", 8001), Handler).serve_forever()
+    port = int(os.environ.get("STT_PORT", 8001))
+    print(f"Whisper ready: http://127.0.0.1:{port}", flush=True)
+    BoundedServer(("127.0.0.1", port), Handler).serve_forever()

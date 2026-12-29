@@ -1,0 +1,32 @@
+# Luyện nói với Lingua Talk V2.2
+
+## Bắt đầu
+
+1. Chọn tiếng Đức hoặc tiếng Anh. Nếu chưa rõ trình độ, chọn tự động. Bạn cũng có thể chọn khoảng hai bậc liền nhau hoặc đặt một bậc cố định trong phần nâng cao.
+2. Cho phép dùng mic khi sẵn sàng. Chọn thiết bị, nói thử 5 giây và nghe lại. Bản thử ở trong tab và không gửi cho Whisper. Nếu chưa tiện nói, bỏ qua để nhập chữ.
+3. Chọn tình huống. Nghe câu mở đầu rồi nhấn mic. Nói tiếp khi thanh chờ đang chạy để giữ lượt. Nhấn **Xong** để kết thúc ngay, **Thu lại** để nói lại từ đầu hoặc **Hủy** để bỏ lượt.
+
+## Giữ nhịp trò chuyện
+
+- Trong Cài đặt, chọn chờ 0,8 / 1,5 / 2 / 3 giây hoặc Thủ công. Nếu thường ngập ngừng, thử 3 giây. Khi không tải được bộ phát hiện giọng, hãy dùng nút dừng thủ công.
+- Một thanh hiển thị thời lượng thu tối đa 30, 60 hoặc 120 giây. Thanh thứ hai chỉ xuất hiện lúc chờ nói tiếp. Bộ phát hiện xử lý khung 20 ms, cần 12 khung có giọng để bắt đầu và đặt lại bộ đếm khởi đầu sau 3 khung yên lặng liên tiếp. Sau khi đã nhận giọng, giao diện và lệnh dừng dùng chung mốc hết hạn. Nói tiếp sẽ hủy mốc đó. Sau 15 giây chưa phát hiện giọng, ứng dụng bỏ lượt tự động.
+- Bật duyệt transcript nếu muốn nghe lại, sửa chữ, xóa hoặc thu lại trước khi gửi AI. Whisper đã nhận bản ghi ở bước này. Văn bản dài hơn 1.000 ký tự cần rút gọn trước khi gửi. Menu lượt cho phép thử lại với cấu hình ban đầu. Hoàn tác lượt cuối để quay lại ngữ cảnh và độ khó trước đó.
+- Bắt đầu chế độ rảnh tay để mic tự mở khi AI đọc xong. Khi duyệt transcript, nhấn gửi để tiếp tục. Dùng tạm dừng khi cần nghỉ và kết thúc khi xong. Nếu chuyển tab, kiểm tra trạng thái trước khi tiếp tục. Nên đeo tai nghe để giảm tiếng vọng.
+
+## Độ khó
+
+Tiếng Đức hỗ trợ A1–B2, tiếng Anh A1–C2. Server kiểm tra giới hạn ở mỗi yêu cầu. Trong chế độ tự động hoặc khoảng, AI đề xuất tăng, giảm hoặc giữ trong cùng phản hồi. Ba đánh giá hợp lệ liên tiếp cùng đề xuất tăng hoặc giảm mới làm thay đổi một bậc trong giới hạn. Câu dưới 5 từ và tín hiệu thiếu hoặc sai được bỏ qua. Có thể tự chỉnh độ khó. Đây chỉ là gợi ý luyện tập, không phải kết quả thi CEFR.
+
+## Vận hành và số đo
+
+[libfvad-wasm](https://github.com/OzymandiasTheGreat/libfvad-wasm) đóng gói WebRTC VAD gọn nhẹ, xử lý PCM ngay trên máy. File dist/libfvad.wasm của @ozymandiasthegreat/vad 2.0.7 được lưu thành public/libfvad-2.0.7.wasm (15.331 byte), cache immutable một năm. Khi nâng cấp cần đổi tên theo phiên bản. Xem [BSD 3-Clause](third-party/libfvad/LICENSE), PATENTS và AUTHORS cùng thư mục. Không truyền âm thanh liên tục lên server. Giới hạn 6 MiB đủ cho khoảng 1,92 MB ở 128 kbps hoặc 3,84 MB PCM mono 16 kHz 16 bit trong 120 giây.
+
+Chrome headless trên máy phát triển, hai mẫu khoảng 3,9 giây mỗi chế độ với mic mô phỏng. Tỷ lệ thời gian luồng chính bận trung bình là 10,14% khi thu thủ công và 10,50% khi bật Smart Voice, chênh 0,36 điểm phần trăm. Riêng bộ phát hiện mất khoảng 270 ms cho 45.590 khung. Mẫu ngắn, không đại diện CPU toàn máy. Máy bận có thể làm chậm xử lý khung và đếm ngược.
+
+## Kiểm tra với mic thật
+
+- Thử từ chối rồi cấp quyền, đổi thiết bị, nghe lại 5 giây.
+- Nói nhỏ, nói ngay khi mở mic, ngừng giữa câu rồi nói tiếp trước và sau mốc chờ. Thử phòng yên và khi có quạt.
+- So sánh loa ngoài và tai nghe qua 5 lượt rảnh tay, kiểm tra AI có tự nghe mình không.
+- Thử tạm dừng lúc AI đọc, chuyển tab, khóa màn hình và kết thúc. Kiểm tra biểu tượng mic tắt.
+- Mở bàn phím điện thoại để sửa lời nhận diện, kiểm tra nút gửi và thử bản thu dài 120 giây.
