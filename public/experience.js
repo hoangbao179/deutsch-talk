@@ -202,7 +202,7 @@ function initExperience(){
   el.review.onchange=()=>{prefs.review=el.review.checked;save();};
   el.sensitivity.value=prefs.sensitivity;
   el.sensitivity.onchange=()=>{
-    if(['high','balanced','noise'].includes(el.sensitivity.value)){
+    if(['auto','high','balanced','noise'].includes(el.sensitivity.value)){
       prefs.sensitivity=el.sensitivity.value;save();
     }
   };
@@ -435,33 +435,33 @@ function fallback(s){
   if(hands==='active'){hands='off';}
   setState('RECORDING','Không thể tự nhận giọng. Nhấn mic để kết thúc.');
 }
-function feedVoice(s,gate,voice,now,rms){
+function feedVoice(s,gate,voice,now,rms,strict){
   // Buffer immediately after playback. Echo alone cannot confirm an onset
   // unless speech continues beyond the guard.
   if(now<s.guardUntil && s.handsFree){
     if(!voice || rms===0)gate.clearCandidate();
-    else if(gate.frames<gate.profile.start-1)gate.frame(voice,now,rms);
+    else if(gate.frames<gate.profile.start-1)gate.frame(voice,now,rms,strict);
     return;
   }
   if(s.guardUntil && now>=s.guardUntil){
     if(!voice || rms===0)gate.clearCandidate();
     s.guardUntil=0;
   }
-  gate.frame(voice,now,rms);
+  gate.frame(voice,now,rms,strict);
 }
 function attachDetector(s){
   const ctx=s.context;
   if(s.closed || s!==capture || s.finishing)return;
   if(s.handsFree && ctx.sampleRate!==16000)throw Error('Expected 16 kHz PCM');
   const gate=new Endpoint(prefs.delay||defaultDelay,prefs.sensitivity);
-  const consume=detector(vadModule,ctx.sampleRate,(voice,rms)=>{
+  const consume=detector(vadModule,ctx.sampleRate,(voice,rms,strict)=>{
     const now=performance.now();
-    feedVoice(s,gate,voice,now,rms);
+    feedVoice(s,gate,voice,now,rms,strict);
     if(gate.detected==null)return;
     if(s.handsFree && !s.pcm)beginSpeaking(s);
     const next=gate.deadline==null?'RECORDING':'SILENCE_COUNTDOWN';
     if(state!==next)setState(next,next==='RECORDING'?'Đang nghe bạn nói…':'Nói tiếp hoặc chờ để gửi');
-  },gate.profile.mode);
+  },gate.profile.mode,gate.profile.verify);
   // Consume only new samples from the existing analyser, even at high display refresh rates.
   let cursor=Math.round(ctx.currentTime*ctx.sampleRate);
   s.gate=gate;

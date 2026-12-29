@@ -449,9 +449,9 @@ test('immediate speech can continue through the playback guard, brief echo canno
   const b=await handsBrowser();
   assert.equal(b.constraints[0].audio.echoCancellation,true);
   const s=inspect(b,'capture'),feed=inspect(b,'feedVoice');
-  for(let t=0;t<360;t+=20)feed(s,s.gate,true,t,.05);
+  for(let t=0;t<360;t+=20)feed(s,s.gate,true,t,.05,true);
   assert.equal(s.gate.detected,undefined);
-  feed(s,s.gate,continued,360,continued?.05:0);
+  feed(s,s.gate,continued,360,continued?.05:0,continued);
   assert.equal(s.gate.detected,continued?360:undefined);
   await b.get('endHands').onclick();
  }
@@ -601,5 +601,18 @@ test('Smart Voice resumes after 2s or 3s and sends once at 3500ms or immediately
    }
   }
   await b.frame(0);await settle();assert.equal(uploads(b).length,1);
+ }
+});
+
+test('auto is usable on first launch, persisted manual sensitivity is never replaced',async()=>{
+ for(const value of [null,'auto','high','balanced','noise']){
+  const b=await browser({getItem:()=>value?JSON.stringify({sensitivity:value}):null,setItem(){}});
+  vad(b);assert.equal(b.get('sensitivity').value,value||'auto');
+  await b.get('talk').onclick();await settle();
+  const audio=b.constraints.at(-1).audio;
+  assert.ok(audio.echoCancellation && audio.noiseSuppression && audio.autoGainControl);
+  assert.equal(inspect(b,'!!capture.gate.ambient'),!value||value==='auto');
+  await b.get('discard').onclick();
+  assert.equal(uploads(b).length,0);
  }
 });

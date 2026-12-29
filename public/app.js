@@ -26,7 +26,9 @@ function preferences() {
     mic:typeof p?.mic==='string' && p.mic.length<=512?p.mic:'',
     review:p?.review===true, duration:[30,60,120].includes(p?.duration)?p.duration:60,
     waitSeconds:[30,60,120].includes(p?.waitSeconds)?p.waitSeconds:60,
-    sensitivity:['high','balanced','noise'].includes(p?.sensitivity)?p.sensitivity:'balanced',
+    // Preserve stored choices, including the previous default.
+    sensitivity:p?.sensitivity==null?'auto':
+      ['auto','high','balanced','noise'].includes(p.sensitivity)?p.sensitivity:'balanced',
     delay:delays.includes(p?.delay)?p.delay:defaultDelay,
     voiceMode:p?.voiceMode==='manual'?'manual':'smart',
     engine: p?.engine==='browser' ? 'browser' : 'kokoro',

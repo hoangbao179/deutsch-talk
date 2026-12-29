@@ -30,16 +30,59 @@
 
   // Frame counts at 20 ms. Allow two missed votes in a speech window.
   const profiles={
+    auto:{mode:1,start:12,quiet:8,resume:12,verify:true},
     high:{mode:2,start:11,quiet:9,resume:10},
     balanced:{mode:2,start:12,quiet:8,resume:12},
     noise:{mode:3,start:14,quiet:8,resume:15}
   };
   const profileFor=name=>Object.hasOwn(profiles,name)?profiles[name]:profiles.balanced;
 
+  // Keep both VAD modes fixed for the whole recording. Volume alone
+  // never rules out speech, even below the estimated background level.
+  class Ambient {
+    constructor(){
+      this.recent=[];
+      this.impacts=[];
+      this.background=[];
+      this.steady=false;
+    }
+    accept(raw,strict,rms,canLearn){
+      if(rms==null)return raw;
+      this.strict=strict;
+      this.recent.push(rms);
+      if(this.recent.length>8)this.recent.shift();
+      const low=Math.min(...this.recent),high=Math.max(...this.recent);
+      // Hysteresis: a small fluctuation does not toggle the fan filter.
+      if(this.recent.length===8 && high<=low*1.18)this.steady=true;
+      else if(high>low*1.35)this.steady=false;
+      if(canLearn && !raw && !strict){
+        this.background.push(rms);
+        if(this.background.length===15){
+          const median=this.background.sort((a,b)=>a-b)[7];
+          this.background.length=0;
+          if(this.floor==null || median>this.floor*1.25 || median<this.floor*.8)this.floor=median;
+        }
+      }else this.background.length=0;
+      // Repeated impacts with a flat background between them are not a
+      // continuous utterance, even if VAD hangover bridges adjacent taps.
+      this.impacts.push(rms);
+      if(this.impacts.length>16)this.impacts.shift();
+      if(!raw || rms===0)return false;
+      if(this.impacts.length>=8){
+        const min=Math.min(...this.impacts);
+        if(min>0 && Math.max(...this.impacts)>min*12 &&
+            this.impacts.filter(v=>v<min*1.3).length>=this.impacts.length*.625)return false;
+      }
+      if(!this.steady)return true;
+      return strict && (this.floor==null || rms>this.floor*1.2);
+    }
+  }
+
   class Endpoint {
     constructor(delay,sensitivity){
       this.delay=delay;
       this.profile=profileFor(sensitivity);
+      if(this.profile.verify)this.ambient=new Ambient();
       this.deadline=null;
       this.quietFrames=this.quietVotes=0;
       this.resets=this.rejected=0;
@@ -49,11 +92,13 @@
     clearCandidate(){
       this.frames=this.votes=this.gap=0;
     }
-    frame(raw,now,rms=null){
+    frame(raw,now,rms=null,strict=false){
       this.raw=raw;
       // libfvad hangover can mark even digital silence as speech. No positive
       // amplitude threshold: preserve soft voices on low-gain devices.
-      const voice=raw && rms!==0;
+      const canLearn=!this.frames && (this.detected==null || this.deadline!=null);
+      const voice=this.ambient?this.ambient.accept(raw,strict,rms,canLearn):raw && rms!==0;
+      if(this.ambient)this.floor=this.ambient.floor;
       this.rms=rms;
       const {quiet,start,resume}=this.profile;
       if(this.detected!=null && this.deadline==null){
@@ -70,9 +115,8 @@
         if(!voice)return;
       }
 
-      // Only sample background outside speech and pending candidates. Quiet
-      // voices can be below this estimate, so it is diagnostic, not a cutoff.
-      if(!voice && !this.frames && rms!=null)this.floor=this.floor==null?rms:this.floor+.04*(rms-this.floor);
+      // Manual profiles keep their original diagnostic-only floor.
+      if(!this.ambient && !voice && !this.frames && rms!=null)this.floor=this.floor==null?rms:this.floor+.04*(rms-this.floor);
       const resuming=this.deadline!=null;
       if(resuming && this.ready(now))return;
       if(!voice && !this.frames)return;
@@ -101,7 +145,9 @@
       return this.remaining(now)===0 && (!this.frames || now>=this.deadline+this.profile.resume*20);
     }
     debug(now){
-      return {mode:this.profile.mode,raw:this.raw,confirmed:this.detected!=null && this.deadline==null,
+      return {mode:this.profile.mode,raw:this.raw,auto:!!this.ambient,
+        steadyThreshold:this.ambient && this.floor!=null?this.floor*1.2:undefined,
+        strictVoice:this.ambient?.strict,steadyBackground:this.ambient?.steady,confirmed:this.detected!=null && this.deadline==null,
         rms:this.rms,noiseFloor:this.floor??null,candidateMs:this.frames*20,
         silenceMs:this.quietFrames?Math.round(now-this.quietAt):0,
         resets:this.resets,rejected:this.rejected,lastResetReason:this.reason};
@@ -109,12 +155,15 @@
   }
 
   // One WASM instance per recording. Reuse the same PCM memory across frames.
-  function detector(module,rate,onFrame,mode=2) {
+  function detector(module,rate,onFrame,mode=2,verify=false) {
     if(![8000,16000,32000,48000].includes(rate))throw Error('Unsupported VAD sample rate');
     const lib=new WebAssembly.Instance(module).exports;
     const handle=lib.fvad_new(), ptr=lib.malloc(rate/25);
     if(!handle || !ptr || lib.fvad_set_mode(handle,mode)<0 || lib.fvad_set_sample_rate(handle,rate)<0)
       throw Error('VAD initialization failed');
+    const verifier=verify?lib.fvad_new():0;
+    if(verify && (!verifier || lib.fvad_set_mode(verifier,3)<0 || lib.fvad_set_sample_rate(verifier,rate)<0))
+      throw Error('VAD verifier initialization failed');
     const pcm=new Int16Array(lib.memory.buffer,ptr,rate/50);
     let pos=0,energy=0;
     return samples=>{
@@ -123,9 +172,15 @@
         pcm[pos++]=Math.max(-32768,Math.min(32767,sample*32768));
         if(pos===pcm.length){
           pos=0;
+          const strict=verify?lib.fvad_process(verifier,ptr,pcm.length):0;
+          // Boost only the sensitive detector's scratch buffer, after the
+          // verifier. The original recording and RMS remain unchanged.
+          if(verify){
+            for(let i=0;i<pcm.length;i++)pcm[i]=Math.max(-32768,Math.min(32767,pcm[i]*4));
+          }
           const flag=lib.fvad_process(handle,ptr,pcm.length);
-          if(flag<0)throw Error('VAD frame failed');
-          onFrame(flag===1,Math.sqrt(energy/pcm.length));
+          if(flag<0 || strict<0)throw Error('VAD frame failed');
+          onFrame(flag===1,Math.sqrt(energy/pcm.length),strict===1);
           energy=0;
         }
       }

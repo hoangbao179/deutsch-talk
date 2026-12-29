@@ -116,3 +116,36 @@ test('real WASM rejects short synthetic clicks and breath during countdown',asyn
   assert.equal(g.resets,0);assert.ok(g.ready(now));
  }
 });
+
+test('automatic sensitivity learns only quiet frames, with hysteresis and no calibration',()=>{
+ const g=new Endpoint(3500,'auto');
+ let time=0;
+ const feed=(n,raw,rms,strict=false)=>{
+  for(let i=0;i<n;i++)g.frame(raw,time+=20,rms,strict);
+ };
+ feed(15,false,.002);assert.equal(g.floor,.002);
+ feed(15,false,.0023);assert.equal(g.floor,.002);
+ feed(15,false,.004);assert.equal(g.floor,.004);
+ feed(15,false,.001);assert.equal(g.floor,.001);
+ const profile=g.profile;
+ // The first frame resembles the previous quiet window.
+ for(let i=0;i<13;i++)feed(1,true,i%2?.0004:.0009);
+ assert.ok(g.detected);assert.equal(g.floor,.001);
+ feed(40,true,.05,true);assert.equal(g.floor,.001);
+ feed(8,false,.003);assert.equal(g.floor,.001);
+ feed(15,false,.003);assert.equal(g.floor,.003);
+ assert.equal(g.profile,profile);
+ const instant=new Endpoint(3500,'auto');
+ for(let i=1;i<=12;i++)instant.frame(true,20*i,.0001,true);
+ assert.equal(instant.detected,240);assert.equal(instant.floor,undefined);
+});
+test('auto ignores stationary disputed votes and retains the same silence deadline',()=>{
+ const g=new Endpoint(3500,'auto');
+ for(let i=0;i<60;i++)g.frame(true,20*i,.002,false);
+ assert.equal(g.detected,undefined);
+ for(let i=60;i<85;i++)g.frame(true,20*i,.02,true);
+ for(let i=85;i<130;i++)g.frame(false,20*i,.002);
+ const deadline=g.deadline;
+ for(let i=130;i<200;i++)g.frame(true,20*i,.002,false);
+ assert.equal(g.deadline,deadline);assert.equal(g.resets,0);
+});

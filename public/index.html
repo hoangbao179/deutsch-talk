@@ -106,8 +106,6 @@
   <meter id="signal" min="0" max="1" value="0" aria-label="Tín hiệu microphone"></meter>
   <p id="sampleStatus" role="status"></p><audio id="sampleAudio" controls hidden></audio>
 </div>
-<label class="check"><input id="micProcessing" type="checkbox" checked> Lọc tiếng ồn và tiếng vọng</label>
-<a class="button-link" href="/mic-test" target="_blank" rel="noopener">Test microphone độc lập · 5 giây</a>
 <h3>Giọng đọc AI</h3>
 <label id="engineField">Voice Engine
   <select id="engine"><option value="kokoro">Kokoro Local</option><option value="browser">Browser Voice</option></select>
@@ -119,7 +117,7 @@
 </div></div>
 <h3>Hội thoại</h3>
 <label>Chế độ<select id="voiceMode"><option value="smart">Smart Voice</option><option value="manual">Thủ công</option><option value="hands">Rảnh tay</option></select></label>
-<label>Độ nhạy phát hiện giọng nói<select id="sensitivity"><option value="high">Cao</option><option value="balanced" selected>Cân bằng</option><option value="noise">Chống ồn</option></select></label>
+<label>Độ nhạy phát hiện giọng nói<select id="sensitivity"><option value="auto" selected>Tự động</option><option value="high">Cao</option><option value="balanced">Cân bằng</option><option value="noise">Chống ồn</option></select></label>
 <label>Chờ nói tiếp<select id="delay"><option value="2800">Nhanh · 2,8 giây</option><option value="3500" selected>Bình thường · 3,5 giây</option><option value="4000">Chậm · 4 giây</option><option value="5000">Kiên nhẫn · 5 giây</option><option value="0">Thủ công</option></select></label>
 <label>Thời gian chờ bạn bắt đầu nói<select id="waitSeconds"><option>30</option><option>60</option><option>120</option></select> giây</label>
 <div id="lastMiss" hidden>Nghe lại bản chưa nhận diện gần nhất<audio id="missAudio" controls></audio></div>
@@ -132,6 +130,8 @@
 <button id="reset" type="button">Xóa hội thoại và các bản thu</button>
 <details><summary>Developer Settings</summary><output id="model"></output>
 
+<label class="check"><input id="micProcessing" type="checkbox" checked> Lọc tiếng ồn và tiếng vọng</label>
+<a class="button-link" href="/mic-test" target="_blank" rel="noopener">Test microphone độc lập · 5 giây</a>
 <p id="micStatus" class="hint">Microphone chưa bật</p><p id="metrics" class="hint">Chưa có số liệu</p>
 <label class="check"><input id="debug" type="checkbox"> Hiện thông số thực tế</label><div id="debugPanel" hidden><small>Lingua Talk V2.2.4</small><pre id="debugData"></pre></div>
 <p class="hint">Smart Voice nhận diện lời nói ngay trên trình duyệt. Mỗi bản thu được giữ riêng trong RAM của tab đến khi xóa hội thoại hoặc rời trang. Waveform ×8 để dễ nhìn; số đo debug giữ nguyên.</p>

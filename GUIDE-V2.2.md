@@ -18,10 +18,11 @@
 ## Giữ nhịp trò chuyện
 
 - Trong Cài đặt, chọn chờ 2,8 / 3,5 (mặc định) / 4 / 5 giây hoặc Thủ công. V2.2.4 chuyển mỗi mức cũ sang mức tương ứng dài hơn 2 giây đúng một lần. Nhấn **Gửi** để kết thúc ngay. Khi không tải được bộ phát hiện giọng, hãy dùng nút dừng thủ công.
-- Một thanh hiển thị thời lượng thu tối đa 30, 60 hoặc 120 giây. Thanh thứ hai chỉ xuất hiện lúc chờ nói tiếp. V2.2.1 mặc định dùng **Cân bằng**. Chọn **Cao** nếu nói nhỏ hoặc ngập ngừng, **Chống ồn** nếu có quạt. Chống ồn có thể bỏ sót giọng nhỏ. Độ nhạy độc lập với thời gian chờ.
+- Một thanh hiển thị thời lượng thu tối đa 30, 60 hoặc 120 giây. Thanh thứ hai chỉ xuất hiện lúc chờ nói tiếp. Nếu chưa chọn độ nhạy, ứng dụng dùng **Tự động**. Cứ nói ngay khi mic mở, không cần giữ im lặng hay chỉnh mic trước. Ứng dụng tự theo dõi tiếng nền giữa các câu. Các mức đã lưu **Cao**, **Cân bằng** hoặc **Chống ồn** được giữ nguyên. Bạn có thể chọn **Tự động** trong Cài đặt nếu muốn. Chống ồn có thể bỏ sót giọng nhỏ. Độ nhạy độc lập với thời gian chờ.
 
   | Độ nhạy | WebRTC mode | Bắt đầu | Xác nhận im lặng | Nói tiếp |
   |---|---|---|---|---|
+  | Tự động | 1 và 3 | 240 ms | 160 ms | 240 ms |
   | Cao | 2 | 220 ms | 180 ms | 200 ms |
   | Cân bằng | 2 | 240 ms | 160 ms | 240 ms |
   | Chống ồn | 3 | 280 ms | 160 ms | 300 ms |

@@ -112,6 +112,12 @@ Mặc định `de` và `free-talk` nếu bỏ qua hai trường tương ứng. C
 
 **Developer Settings** hiển thị số đo khi có dữ liệu. Client tính từ lúc gửi đến khi đọc xong JSON. Server tính từ lúc ra khỏi hàng đợi, gồm cả nhận dữ liệu và gọi dịch vụ. Queue được đo riêng. Inference của STT đo thời gian transcribe sau giải mã, LLM dùng thời gian sinh token của Ollama ở lần cuối. Dừng thu → TTS chỉ xuất hiện khi phát tự động báo `onstart` hoặc `playing`, không tính nghe lại.
 
+## Độ nhạy tự động
+
+Người dùng chưa có lựa chọn được dùng Tự động ngay khi mở mic. Các mức cũ được giữ nguyên. Hai bộ WebRTC VAD có cấu hình cố định trên cùng luồng PCM. Bộ nhạy nhận tín hiệu khuếch đại riêng, bộ thứ hai nhận tín hiệu gốc. Chỉ cập nhật nền sau 15 khung yên liên tiếp ngoài vùng đang xác nhận hoặc đã xác nhận giọng. Dùng trung vị và vùng trễ để tránh đổi theo từng tiếng động. Developer Settings chứa chẩn đoán và tùy chọn xử lý mic.
+
+Chạy `node scripts/benchmark-auto.mjs` từ thư mục dự án với mẫu tiếng Anh tổng hợp `.runtime/english-test.wav` của audio integration. Kịch bản mô phỏng phòng yên, quạt, gõ phím, giọng nhỏ và thay đổi tiếng nền. Kết quả phụ thuộc mẫu WAV. Không dùng bản thu cá nhân.
+
 ## Nói chuyện với AI
 
 Mở [Lingua Talk local](http://localhost:31789), hoặc dùng link ngrok đang chạy. Chọn **Đức / Anh** rồi thử:
