@@ -84,7 +84,7 @@ export async function complete(config,fetcher,messages,schema,temperature,signal
     : {...common,think:false,format:schema,keep_alive:ttl+'s',options:{num_ctx:context,num_predict:output,temperature}};
   const response = await fetcher(url+(lm?'/v1/chat/completions':'/api/chat'),{
     method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
-  if (!response.ok) throw Error(config.name+' HTTP '+response.status);
+  if (!response.ok) throw Object.assign(Error(config.name+' HTTP '+response.status),{upstreamStatus:response.status});
   const raw = await response.json();
   const message = lm ? raw?.choices?.[0]?.message : raw?.message;
   const tokens = lm ? raw?.usage?.completion_tokens : raw?.eval_count;

@@ -277,3 +277,21 @@ test('on-demand assistance uses target language and three items, invalid modes r
  for(const assist of ['ideas','words'])assert.deepEqual((await (await post({...input,assist})).json()).items,['A','B','C']);
  assert.equal((await post({...input,assist:'bad'})).status,400);
 });
+
+test('adaptive follow-up uses plain JSON schema and recovers once from LM Studio generation failure',async t=>{
+ const {configuration}=await import('../providers.mjs');
+ const config=configuration({AI_PROFILE:'BALANCED'});
+ const calls=[];
+ const {post}=await fixture(t,{config,fetcher:async(url,opts)=>{
+  calls.push(JSON.parse(opts.body));
+  if(calls.length!==2)return Response.json({error:'internal details'},{status:500});
+  return Response.json({choices:[{message:{content:JSON.stringify({reply:'I like tea too.',corrected:'',feedback:'',difficulty:'hold'})}}]});
+ }});
+ const input={language:'en',level:'B1',levelMode:'auto',minLevel:'A1',maxLevel:'C2',text:'Tea.',history:[{user:'Hi',ai:'Tea or coffee?'}]};
+ const result=await post(input);
+ assert.equal(result.status,200);assert.equal(calls.length,2);
+ assert.equal(calls[0].response_format.json_schema.schema.properties.reply.pattern,undefined);
+ assert.equal(calls[1].temperature,0);
+ const failed=await post(input);assert.equal(failed.status,502);assert.equal(calls.length,4);
+ assert.match((await failed.json()).error,/Thử lại AI/);
+});

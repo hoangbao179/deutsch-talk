@@ -175,8 +175,6 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         if(!items || items.some(t=>!t || t.length>300 || /<\/?think/i.test(t)))throw fail(502,'Chưa tạo được gợi ý. Hãy thử lại.');
         return json(res,200,{items});
       }
-      const responseFormat=share && lm ? {...format,properties:{...format.properties,
-        reply:{type:'string',description:'Share a related experience in statements only.',pattern:'^[^?？]+$'}}} : format;
       let data,out;
       // Retry malformed output once, within the same queue slot and request deadline.
       for(let attempt=0;attempt<2;attempt++){
@@ -186,9 +184,16 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         try{
           data=await complete({...config,model},fetcher,[{role:'system',content:instruction},
             {role:'user',content:JSON.stringify({history,topic:freeTalk?input.topic:undefined,utterance:input.text.trim(),
-              responseStyle:freeTalk && lead?lead:undefined})}],responseFormat,attempt?0:freeTalk ? .65 : .3,controller.signal);
+              responseStyle:freeTalk && lead?lead:undefined})}],format,attempt?0:freeTalk ? .65 : .3,controller.signal);
           out=JSON.parse(data.content??'null');
-        }catch(error){if(!(error instanceof SyntaxError))throw error;}
+        }catch(error){
+          // LM Studio can reject generated structured output with HTTP 500.
+          if(lm && error.upstreamStatus===500){
+            if(attempt===0)continue;
+            throw fail(502,'AI đang kết nối nhưng chưa tạo được câu trả lời sau khi thử lại. Nhấn Thử lại AI.');
+          }
+          if(!(error instanceof SyntaxError))throw error;
+        }
         if(out&&['reply','corrected','feedback'].every(k=>typeof out[k]==='string'&&!/<\/?think\b/i.test(out[k]))&&out.reply.trim())break;
         if(attempt===1)throw fail(502,'AI trả dữ liệu không hợp lệ sau khi đã tự thử lại. Nhấn Thử lại AI.');
       }
@@ -197,7 +202,10 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       else if(out.corrected.trim()===input.text.trim())out.feedback='AI không đề xuất sửa ngữ pháp cho câu này.';
       const difficulty=adaptive && ['up','hold','down'].includes(out.difficulty)?out.difficulty:undefined;
       return json(res,200,{historyTurns:history.length,difficulty,reply:out.reply.slice(0,600),corrected:out.corrected.slice(0,1000),feedback:out.feedback.slice(0,1200),ms:Math.round(performance.now()-start),queueMs,inferenceMs:data.inferenceMs,tokens:data.tokens,tps:data.tps});
-    }catch(e){json(res,controller.signal.aborted?504:e.status||503,{error:controller.signal.aborted?'Hết thời gian chờ AI.':e.status?e.message:'Không kết nối được AI local. Kiểm tra terminal.'});}
+    }catch(e){
+      if(lm && !controller.signal.aborted && e.upstreamStatus)
+        return json(res,502,{error:'AI đã nhận yêu cầu nhưng không xử lý được. Vui lòng thử lại.'});
+      json(res,controller.signal.aborted?504:e.status||503,{error:controller.signal.aborted?'Hết thời gian chờ AI.':e.status?e.message:'Không kết nối được AI local. Kiểm tra terminal.'});}
     finally{clearTimeout(deadline);res.off('close',cancel);const next=queue.shift();if(next)next.resolve();else active=false;}
   });
 }
