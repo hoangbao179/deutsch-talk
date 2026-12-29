@@ -329,6 +329,8 @@ function buildMenu(t){
     t.hearModel=choiceButton(t.shortcuts,'Nghe mẫu',()=>{togglePanel(t,true);return listen(t,'model');});
     t.box.append(t.hint,t.shortcuts);
     t.compare=action(t.box,'Nghe đối chiếu','compare',()=>togglePanel(t));
+    if(t.language==='en') t.assess=choiceButton(t.box,'Chấm phát âm',()=>openLab(t));
+    if(t.assess)t.assess.className='compareLink';
     t.compare.className='compareLink';t.compare.setAttribute('aria-expanded','false');
   }
   t.again=item('Nói lại',()=>undo(t,true));
@@ -340,6 +342,7 @@ function syncPlayer(t){
   if(!t.audio)return;
   const blocked=listeningBlocked(), hasText=!!t.text.trim() && draft!==t;
   t.play.disabled=blocked;t.listen.hidden=blocked;
+  if(t.assess)t.assess.disabled=blocked;
   t.compare.hidden=!hasText || !!t.quick;t.compare.disabled=blocked;
   t.read.hidden=t.compareItem.hidden=!hasText||blocked;
   t.recognize.hidden=!!draft||hands!=='off'||blocked||!!t.quick;

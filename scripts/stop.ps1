@@ -1,5 +1,5 @@
 ﻿. "$PSScriptRoot/common.ps1"
-foreach ($name in @('ngrok', 'web', 'stt', 'tts', 'ollama')) {
+foreach ($name in @('ngrok', 'web', 'pronunciation', 'stt', 'tts', 'ollama')) {
     if ($name -eq 'ollama') {
         try { & "$PSScriptRoot/release.ps1" } catch { Write-Warning $_ }
     }

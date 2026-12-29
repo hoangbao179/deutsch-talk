@@ -12,6 +12,9 @@
   <script src="/player.js" defer></script>
   <script src="/experience.js" defer></script>
   <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/pronunciation.css">
+  <script src="/voice-library.js" defer></script>
+  <script src="/pronunciation.js" defer></script>
 </head>
 <body id="shell">
 <svg class="defs" aria-hidden="true">
@@ -42,6 +45,7 @@
     <details id="precise"><summary>Tùy chỉnh nâng cao</summary>
       <label>Trình độ cố định<select id="level"></select></label>
     </details>
+    <button id="openLab">Luyện phát âm</button>
     <div id="difficulty"></div>
     <div class="pair"><button id="easier">Dễ hơn</button><button id="harder">Khó hơn</button></div>
   </div>
@@ -122,7 +126,7 @@
   <p id="sampleStatus" role="status"></p><audio id="sampleAudio" controls hidden></audio>
 </div>
 </details>
-<h3>Giọng đọc AI</h3>
+<h3>Giọng đọc AI</h3><button id="library">Thư viện giọng đọc</button>
 <label>Giọng đọc <select id="voice"><option value="">Đang tìm giọng…</option></select></label>
 <p id="voiceStatus" class="hint" role="status">Đang tải giọng đọc…</p><button id="previewVoice" type="button">Nghe thử</button> <button id="reloadVoices" type="button">Làm mới giọng đọc</button>
 <label>Tốc độ đọc <output id="rateLabel"></output><input type="range" min="0.5" max="1.5" step="0.05" id="rate"></label>

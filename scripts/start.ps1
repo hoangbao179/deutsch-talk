@@ -7,6 +7,9 @@ foreach ($key in 'AI_PROFILE','LLM_PROVIDER','LMSTUDIO_MODEL','OLLAMA_MODEL','AI
 $env:HF_HUB_OFFLINE = '1'
 $port = if ($config.PORT) { [int]$config.PORT } else { 31789 }
 $headers = Auth-Headers $config
+if ($config.PRONUNCIATION_ENABLED -eq 'true') {
+    try { & "$PSScriptRoot/pronunciation-start.ps1" } catch { Write-Warning $_ }
+}
 $existing = Probe "http://127.0.0.1:$port/api/health" $headers
 if ($existing -and $existing.ok) {
     if ($existing.provider -ne $config.LLM_PROVIDER) { throw 'Run npm run stop before switching profiles.' }
@@ -47,6 +50,7 @@ if ($config.LLM_PROVIDER -eq 'lmstudio') {
     }
 }
 $ttsPython = Join-Path $Runtime 'tts-env/Scripts/python.exe'
+if ($config.TTS_PYTHON) { $ttsPython = $config.TTS_PYTHON }
 if ((Test-Path $ttsPython) -and (Test-Path "$Runtime/kokoro-v1.0.onnx") -and (Test-Path "$Runtime/voices-v1.0.bin")) {
     try {
         if (!(Probe "$($config.TTS_URL)/health") -and $config.TTS_URL -eq 'http://127.0.0.1:8002') {
@@ -59,7 +63,8 @@ if ((Test-Path $ttsPython) -and (Test-Path "$Runtime/kokoro-v1.0.onnx") -and (Te
 if (!(Probe "$($config.STT_URL)/health")) {
     Assert-Free 8001
     $env:WHISPER_MODEL = $config.WHISPER_MODEL
-    Start-Owned stt (Join-Path $Root '.venv/Scripts/python.exe') '-u stt.py'
+    $sttPython = if ($config.STT_PYTHON) { $config.STT_PYTHON } else { Join-Path $Root '.venv/Scripts/python.exe' }
+    Start-Owned stt $sttPython '-u stt.py'
     $null = Wait-Ready "$($config.STT_URL)/health" @{} 300
 }
 Push-Location $Root

@@ -454,6 +454,7 @@ function drawClock(s,now){
   }
   const elapsed=now-s.started;
   const left=Math.max(0,s.limit-elapsed);
+  if(typeof s.test==='function')return;
   if(s.test){
     el.sampleStatus.textContent='Đang thu thử · '+Math.ceil(left/1000)+' giây';
     return;

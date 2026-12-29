@@ -1,5 +1,11 @@
 . "$PSScriptRoot/common.ps1"
 $config = Read-Config
+$lab = Join-Path $Runtime 'pronunciation.json'
+if ((Test-Path $lab) -and (Test-OwnedProcess (Get-Content $lab -Raw | ConvertFrom-Json)) -and
+    $config.PRONUNCIATION_URL -match '^http://127\.0\.0\.1:[0-9]+$') {
+    try { Invoke-RestMethod "$($config.PRONUNCIATION_URL)/release" -Method Post -Headers @{'X-Lingua'='1'} -TimeoutSec 6 }
+    catch { Write-Warning 'Pronunciation busy or offline.' }
+}
 $lmState = Join-Path $Runtime 'lm-owner.json'
 if ((Test-Path $lmState) -and (Probe "$($config.LMSTUDIO_URL)/v1/models")) {
     & (Find-Tool node) (Join-Path $PSScriptRoot 'release.mjs')

@@ -1,5 +1,6 @@
 """Local Kokoro CPU server. No transcript logging or audio files."""
 import io
+import re
 import json
 import os
 import threading
@@ -19,8 +20,7 @@ options.inter_op_num_threads = 1
 options.add_session_config_entry("session.intra_op.allow_spinning", "0")
 session = ort.InferenceSession(str(root / "kokoro-v1.0.onnx"), options, providers=["CPUExecutionProvider"])
 model = Kokoro.from_session(session, str(root / "voices-v1.0.bin"))
-voices = [v for v in "af_bella af_heart af_nicole am_michael bf_emma bm_george".split()
-          if v in model.get_voices()]
+voices = sorted(v for v in model.get_voices() if re.fullmatch(r"[ab][fm]_[a-z]+", v))
 lock = threading.Lock()
 
 
@@ -49,8 +49,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "audio/wav" if audio else "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            pass  # Preview cancelled while synthesizing.
 
     def do_GET(self):
         if self.path not in ("/health", "/voices"):

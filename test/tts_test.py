@@ -34,7 +34,7 @@ class VoiceTests(unittest.TestCase):
     def test_voices(self):
         with urlopen(self.url + "/voices") as response:
             self.assertEqual(json.load(response)["voices"],
-                             "af_bella af_heart af_nicole am_michael bf_emma bm_george".split())
+                             sorted(v for v in tts.model.get_voices() if v[:3] in ("af_", "am_", "bf_", "bm_")))
         with self.post() as response:
             self.assertEqual(response.getheader("Content-Type"), "audio/wav")
             with wave.open(io.BytesIO(response.read())) as audio:

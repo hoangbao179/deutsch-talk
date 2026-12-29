@@ -1,5 +1,6 @@
 import {configuration,localURL,complete} from './providers.mjs';
 import {practice,validLanguage} from './prompts.mjs';
+import {pronunciationGateway} from './pronunciation.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -7,6 +8,9 @@ import { pathToFileURL } from 'node:url';
 import './public/conversation.js';
 const {resolve,maxBytes,historyLimit}=globalThis.Practice;
 const files = {
+  '/pronunciation.js':['pronunciation.js','text/javascript; charset=utf-8'],
+  '/voice-library.js':['voice-library.js','text/javascript; charset=utf-8'],
+  '/pronunciation.css':['pronunciation.css','text/css; charset=utf-8'],
   '/conversation.js':['conversation.js','text/javascript; charset=utf-8'],
   '/experience.js':['experience.js','text/javascript; charset=utf-8'],
   '/libfvad-2.0.7.wasm':['libfvad-2.0.7.wasm','application/wasm'],
@@ -51,6 +55,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
     const data=await r.json();
     return data.engine==='kokoro' && Array.isArray(data.voices)?data.voices.filter(v=>typeof v==='string' && /^[ab][fm]_[a-z]+$/.test(v)):[];
   };
+  const lab=pronunciationGateway({fetcher,body,json});
   let active=false;const queue=[];let windowStart=Date.now(),count=0;
   return http.createServer({requestTimeout:timeout*2+10000,headersTimeout:10000},async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
@@ -59,6 +64,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
     res.setHeader('Permissions-Policy','microphone=(self), camera=(), geolocation=()');
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const path=req.url?.split('?')[0];
+    if(path.startsWith('/api/pronunciation/'))return lab(req,res,path);
     if(req.method==='GET'&&path==='/api/health'){
       const probe=async url=>{try{const r=await fetcher(url,{redirect:'error',signal:AbortSignal.timeout(3000)});if(!r.ok)return null;return await r.json();}catch{return null;}};
       const [models,whisper,availableVoices]=await Promise.all([
@@ -68,7 +74,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       const local=models?.models?.find(m=>m.key===model || m.name===model || m.model===model);
       const instance=config.managed && local?.loaded_instances?.find(i=>i.id.startsWith('lingua-'));
       const modelReady=lm && !config.managed?!!models?.data?.some(m=>m.id===model):!!local;
-      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,provider:config.name,profile:config.profile,
+      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,version:"2.3",provider:config.name,profile:config.profile,
         modelName:local?.key||model,model:modelReady,loaded:config.managed?!!instance:undefined,
         context:instance?.config?.context_length??context,ttsEngine:availableVoices.length?'kokoro':'browser',
         ollama:!lm&&!!models,stt:whisper?.ok===true,whisperModel:whisper?.model,whisperDevice:whisper?.device,active,queued:queue.length});

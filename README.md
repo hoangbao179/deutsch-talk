@@ -1,4 +1,6 @@
-# Lingua Talk V2.2.6
+# Lingua Talk V2.3
+
+[Hướng dẫn V2.3](GUIDE-V2.3.md) · Thư viện giọng đọc English và Luyện phát âm local. Xem [engine, license và benchmark](docs/pronunciation-research.md). Lab mặc định tắt. Cài riêng bằng `npm run pronunciation:setup`, đặt `PRONUNCIATION_ENABLED=true` trong .env rồi chạy `npm run dev`. Chỉ sử dụng qua localhost.
 
 [Hướng dẫn V2.2](GUIDE-V2.2.md) · Tin nhắn thoại, nghe đối chiếu, Smart Voice và luyện rảnh tay.
 
@@ -72,7 +74,7 @@ English là mặc định khi chưa có tùy chọn. Cài đặt → Voice Engin
 
 `npm run setup` cài [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx) dùng trọng số chuyển đổi từ [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), gói voice và Python riêng ở `.runtime/tts-env`. Có thể chạy riêng `powershell -ExecutionPolicy Bypass -File scripts/tts-setup.ps1`. Không tải lại lúc dev. TTS chạy loopback 8002, CPU hai luồng, một lượt mỗi lần. Gateway `GET /api/tts/voices` và `POST /api/tts` nhận text tối đa 600 ký tự, voice hợp lệ và speed 0.5–1.5. POST có cùng header với chat. Audio WAV được tạo trong RAM. Hết hạn chờ không ngắt cưỡng bức tác vụ ONNX đang chạy.
 
-Khi TTS hoạt động, chạy `node --env-file=.env scripts/samples.mjs` để tạo sáu WAV có cùng câu mẫu trong `.runtime/voice-samples/`. Mẫu gồm af_heart, af_bella, af_nicole, am_michael, bf_emma và bm_george.
+Khi TTS hoạt động, chạy `node --env-file=.env scripts/samples.mjs` để tạo WAV cho từng giọng English hợp lệ trong `.runtime/voice-samples/`. Runtime V2.3 có 28 giọng. UI chỉ tạo mẫu khi nhấn nghe thử.
 
 ### Đo độ trễ
 

@@ -59,6 +59,7 @@ function snapshot() {
 }
 function scrollEnd() { el.feed.scrollTop = el.feed.scrollHeight; }
 function begin() {
+  if(typeof clearLabHistory==='function')clearLabHistory();
   closeTurnMenu();stopListening();pauseAudio();
   history = [];nearVoice=retryPhrase=undefined;
   showLearning();topics();
@@ -150,7 +151,7 @@ function init() {
     if (!window.matchMedia('(max-width: 760px)').matches) { prefs.collapsed = true; sidebar(); save(); }
   };
   el.shade.onclick = () => drawer(false);
-  document.addEventListener('keydown',e => { if (e.key === 'Escape') { drawer(false); settings(false); } });
+  document.addEventListener('keydown',e => { if (e.key === 'Escape' && !e.target.closest?.('.studio')) { drawer(false); settings(false); } });
   el.engine.onchange = () => { prefs.engine = el.engine.value; save(); refreshVoices(); };
   el.voice.onchange = () => {
     if (useKokoro(prefs.language)) prefs.kokoro = el.voice.value;
@@ -314,7 +315,8 @@ async function finalizeCapture(session) {
   session.resolve(turn);
   if (!valid) return;
   if(session.discard || session.test){
-    if(session.test && !session.discard)showSample(blob);
+    if(typeof session.test==='function')session.test(blob);
+    else if(session.test && !session.discard)showSample(blob);
     if(!session.test){
       if(session.notice)counts.missed++;else counts.cancelled++;
       report();
@@ -411,7 +413,7 @@ async function attachMeter(session) {
   } finally { clearTimeout(timer); }
 }
 async function startRecording(test=false,previous=null,guardUntil=0) {
-  if (draft || document.hidden || opening || capture || finalizing || working()) return;
+  if ((draft && typeof test!=='function') || document.hidden || opening || capture || finalizing || working()) return;
   cancelRecovery();el.missAudio.pause();
   const practice = snapshot();
   const token = ++ticket; ++operation; stopSpeech(); pauseAudio(); el.sampleAudio.pause();opening = true;
@@ -432,7 +434,7 @@ async function startRecording(test=false,previous=null,guardUntil=0) {
     if (!track) throw new Error('Không có audio track từ microphone.');
     const mime = ['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported(type));
     const recorder = mime ? new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:128000}) : new MediaRecorder(stream);
-    session = {handsFree:!test && hands==='active',guardUntil,stream,recorder,practice,conversation,test,review:prefs.review,smart:!test && smart(),limit:test?5000:prefs.duration*1000,started:performance.now(),chunks:[],observedPeak:0,trackAtStart:trackInfo(track),process:true,closed:false};
+    session = {handsFree:!test && hands==='active',guardUntil,stream,recorder,practice,conversation,test,review:prefs.review,smart:!test && smart(),limit:typeof test==='function'?19500:test?5000:prefs.duration*1000,started:performance.now(),chunks:[],observedPeak:0,trackAtStart:trackInfo(track),process:true,closed:false};
     session.done = new Promise(resolve => { session.resolve = resolve; }); capture = session;
     diagnostics = {constraints:audio,track:session.trackAtStart,sameRecorderStream:recorder.stream === stream};
     if (!track.enabled || track.readyState !== 'live' || recorder.stream !== stream) throw new Error('Microphone/MediaStream không sẵn sàng. Kiểm tra thiết bị đã chọn.');
@@ -590,7 +592,7 @@ function playLocal(reply,current,ended) {
     }
     task.timer = setTimeout(()=>finish(false),15000);
     const started = performance.now();
-    ttsBlob({voice:localVoice(),speed:reply.rate??speed(reply.level,'en'),text:reply.text},controller,!!reply.job)
+    ttsBlob({voice:reply.previewVoice||localVoice(),speed:reply.rate??speed(reply.level,'en'),text:reply.text},controller,!!reply.job||!!reply.practiceSample)
       .then(blob=>{
         if (task.done || !current()) return finish(false);
         timing.synthesis = Math.round(performance.now()-started);
@@ -709,12 +711,13 @@ async function playAI(reply, op, ended) {
   if(ended==null)timing.playRequested=performance.now();
   stopSpeech(reply.job);pauseAudio();el.sampleAudio.pause();el.missAudio.pause();
   const epoch = speechEpoch, current = () => epoch === speechEpoch && op === operation && reply.conversation === conversation;
-  if (useKokoro(reply.language)) {
-    if (reply.ttsError !== el.voiceStatus) reply.ttsError.hidden = true;
+  if (reply.previewVoice || useKokoro(reply.language)) {
+    if (!reply.practiceSample && reply.ttsError !== el.voiceStatus) reply.ttsError.hidden = true;
     setState('SPEAKING','Đang tạo giọng đọc…');
     const ok = await playLocal(reply,current,ended);
     if (!current()) return false;
     if (ok) { setState('IDLE',''); return ok===true; }
+    if(reply.previewVoice){setState('IDLE','');reply.ttsError.textContent='Không phát được giọng này.';return false;}
     status('Kokoro không khả dụng, đang thử giọng trình duyệt.');
   }
   if (!matchingVoices(reply.language).length) {
@@ -725,7 +728,7 @@ async function playAI(reply, op, ended) {
   const available = matchingVoices(reply.language);
   const voice = available.find(voice => voice.voiceURI === prefs.voices[reply.language]) || available.find(voice => voice.localService) || available[0];
   if (!voice) { reply.ttsError.hidden = false; reply.ttsError.textContent = voiceProblem(reply.language); setState('IDLE','Chưa có voice phù hợp. Xem Cài đặt → Giọng đọc.'); return false; }
-  if (reply.ttsError !== el.voiceStatus) reply.ttsError.hidden = true; setState('SPEAKING','AI đang nói…');
+  if (!reply.practiceSample && reply.ttsError !== el.voiceStatus) reply.ttsError.hidden = true; setState('SPEAKING','AI đang nói…');
   return new Promise(resolve => {
     const utterance = new SpeechSynthesisUtterance(reply.text), current = {resolve,utterance}, started = performance.now(); speech = current;
     const finish = (ok,message) => {
