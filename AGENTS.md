@@ -17,8 +17,12 @@ AI hội thoại local cho giáo viên tiếng Anh tự nâng cao trình độ v
 ## Chạy và kiểm thử trên Windows
 - `npm run setup`, `npm run dev`, `npm run health`, `npm run stop`. Lab tùy chọn theo GUIDE-V2.3.md.
 - `npm run check`, `npm test`, `npm run benchmark`, `npm run ai:release`.
-- Từ gốc repo chạy `.venv\Scripts\python.exe test/stt_test.py`, `.runtime\tts-env\Scripts\python.exe test/tts_test.py`, `.runtime\pron\Scripts\python.exe -m unittest discover -s pronunciation`. Dùng đúng interpreter nếu worktree dùng chung venv.
+- Từ gốc repo chạy `.venv\Scripts\python.exe test/stt_test.py`, `.runtime\tts-env\Scripts\python.exe test/tts_test.py`, `.runtime\pron\Scripts\python.exe -m unittest discover -s pronunciation`.
 - Với dịch vụ và fixture theo scripts/FIXTURE.md, chạy `.venv\Scripts\python.exe test/audio_pipeline.py` và `node --env-file=.env scripts/integration.mjs`. Tách các đợt POST ít nhất một phút. Xem GUIDE-V2.3.md cho Chrome và benchmark Lab.
 
 ## Git và vận hành
-Kiểm tra status, branch, worktree, listener và source thực tế trước khi sửa hoặc restart. Bảo toàn thay đổi local. Không commit .env, runtime, model, audio hoặc log. Chỉ commit, push, restart theo yêu cầu. Xác minh root, PID, executable và thời điểm khởi động qua scripts/common.ps1 trước khi dừng. Không kill hàng loạt Python hoặc Node. Sau restart đối chiếu localhost và ngrok với version, health và file vừa triển khai.
+- Chỉ sử dụng working directory chính của repository (`D:\Code\deutsch-talk`). Tất cả startup scripts sử dụng project root hiện tại.
+- Không tự tạo `git worktree` mới nếu người dùng không yêu cầu rõ ràng; không tạo worktree bên trong `.runtime`.
+- Khi phát triển tính năng mới, tạo và checkout branch bằng Git trong thư mục hiện tại. Không tự chuyển branch khi có thay đổi chưa commit có nguy cơ bị ghi đè.
+- Kiểm tra status, branch, worktree, listener và source thực tế trước khi sửa hoặc restart. Bảo toàn thay đổi local. Không commit `.env`, runtime, model, audio hoặc log. Chỉ commit, push, restart theo yêu cầu.
+- Xác minh root, PID, executable và thời điểm khởi động qua `scripts/common.ps1` trước khi dừng. Không kill hàng loạt Python hoặc Node. Sau restart đối chiếu localhost và ngrok với version, health và file vừa triển khai.
