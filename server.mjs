@@ -74,7 +74,7 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       const local=models?.models?.find(m=>m.key===model || m.name===model || m.model===model);
       const instance=config.managed && local?.loaded_instances?.find(i=>i.id.startsWith('lingua-'));
       const modelReady=lm && !config.managed?!!models?.data?.some(m=>m.id===model):!!local;
-      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,version:"2.3",provider:config.name,profile:config.profile,
+      return json(res,200,{ok:modelReady&&whisper?.ok===true,web:true,version:"2.3.1",provider:config.name,profile:config.profile,
         modelName:local?.key||model,model:modelReady,loaded:config.managed?!!instance:undefined,
         context:instance?.config?.context_length??context,ttsEngine:availableVoices.length?'kokoro':'browser',
         ollama:!lm&&!!models,stt:whisper?.ok===true,whisperModel:whisper?.model,whisperDevice:whisper?.device,active,queued:queue.length});

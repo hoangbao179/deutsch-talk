@@ -8,7 +8,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
-from engine import MODEL, VERSION, worker
+from engine import MODEL, VERSION, POLICY, worker
+from evidence import tokens
 
 gate = threading.Lock()
 process = channel = loaded = None
@@ -26,7 +27,7 @@ def unload():
         process = channel = loaded = None
 
 
-def run(connection, data, text):
+def run(connection, data, text, original):
     global process, channel, loaded, last
     if not process or not process.is_alive():
         unload()
@@ -36,7 +37,7 @@ def run(connection, data, text):
         process.start()
         child.close()
     deadline = time.monotonic() + 75
-    channel.send((data, text))
+    channel.send((data, text, original))
     while not channel.poll(.1):
         if time.monotonic() > deadline or select.select([connection], [], [], 0)[0]:
             unload()
@@ -72,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ("/capabilities", "/health"):
             return self.reply(404, {})
         flag = loaded
-        self.reply(200, dict(enabled=ready(), version=VERSION, loaded=bool(flag and flag.value),
+        self.reply(200, dict(enabled=ready(), version=VERSION, policy=POLICY, loaded=bool(flag and flag.value),
                              languages=["en"], referenceRequired=True, maxSeconds=20))
 
     def do_POST(self):
@@ -90,16 +91,20 @@ class Handler(BaseHTTPRequestHandler):
             text = unquote(self.headers.get("X-Reference", "")).strip()
             length = self.headers.get("Content-Length", "")
             if (mode not in ("read-aloud", "free-speech") or self.headers.get("X-Language") != "en"
-                    or not re.fullmatch(r"[A-Za-z .,?!'’\-]{1,240}", text)
-                    or not re.search("[A-Za-z]", text) or len(text.split()) > 40):
+                    or not re.fullmatch(r"[A-Za-z0-9 .,?!'’\-]{1,240}", text)
+                    or not 1 <= len(tokens(text)) <= 40
+                    or re.search(r"\d[.,:-]\d|[A-Za-z]\d|\d[A-Za-z]", text)):
                 return self.reply(400, {"error": "Nhập câu tiếng Anh bằng chữ, tối đa 40 từ."})
             if not re.fullmatch("[0-9]{1,7}", length) or not 0 < int(length) <= 6291456:
                 return self.reply(413, {})
             data = self.rfile.read(int(length))
             if len(data) != int(length):
                 return
-            status, result = run(self.connection, data, text)
-            self.reply(status, dict(result, language="en", mode=mode, version=VERSION))
+            original = unquote(self.headers.get("X-Original", "")).strip()
+            if mode != "free-speech" or len(original) > 1000:
+                original = ""
+            status, result = run(self.connection, data, text, original or None)
+            self.reply(status, dict(result, language="en", mode=mode, version=VERSION, policy=POLICY))
         except (EOFError, OSError, ValueError):
             unload()
             self.reply(503, {})

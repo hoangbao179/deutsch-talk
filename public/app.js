@@ -315,7 +315,7 @@ async function finalizeCapture(session) {
   session.resolve(turn);
   if (!valid) return;
   if(session.discard || session.test){
-    if(typeof session.test==='function')session.test(blob);
+    if(typeof session.test==='function')session.test(session.discard||session.recordingError?null:blob);
     else if(session.test && !session.discard)showSample(blob);
     if(!session.test){
       if(session.notice)counts.missed++;else counts.cancelled++;

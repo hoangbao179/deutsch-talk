@@ -40,6 +40,7 @@ export function pronunciationGateway({fetcher, body, json, env=process.env,timeo
       if(assess){
         options.method='POST';
         options.headers={'X-Lingua':'1','X-Language':h['x-language']||'',
+          'X-Original':h['x-mode']==='free-speech' ? (h['x-original']||'') : '',
           'X-Reference':h['x-reference']||'','X-Mode':h['x-mode']||''};
         options.body=await body(req,6*1024*1024,signal);
       }

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 MODEL = Path(__file__).resolve().parents[1] / ".runtime" / "phones"
+POLICY = "2.3.1"
 VERSION = "openpronounce-1.1.0-fast-ae45363b"
 
 
@@ -32,30 +33,25 @@ def decode(data):
         return pcm
 
 
-def assess(pcm, text):
+def assess(pcm, text, original=None, cross_check=False):
     import openpronounce as op
-    issues = op.audio.quality(pcm, 16000)["issues"]
-    if issues:
-        return dict(reliable=False, reasons=issues, scores={}, words=[])
-    result = op.assess(pcm, text, acoustic=False, transcription=False, prosody=False)
-    words = result["differences"].get("words", [])
-    missing = [w["word"] for w in words if w.get("missing")]
-    reasons = list(result["reasons"])
-    if missing and not any(r.startswith("not said") for r in reasons):
-        reasons.append("not said: " + ", ".join(missing))
-    if len(text.split()) == 1:
-        reasons.append("single")
-    if not words or not result["scores"]:
-        reasons.append("insufficient")
-    valid = result["reliable"] and not reasons
-    scores = result["scores"] or {}
-    return dict(reliable=valid, reasons=reasons,
-                scores={k: scores[v] for k, v in (("overall", "total"), ("accuracy", "accuracy"),
-                        ("fluency", "fluency"), ("prosody", "prosodic")) if valid and v in scores},
-                words=[dict(word=w["word"], attention=w["mispronounced"],
-                            startMs=round(w["start"]*1000), endMs=round(w["end"]*1000),
-                            expected=w["expected"], detected=w["actual"])
-                       for w in words if valid and not w.get("guessed")])
+    import evidence
+    samples, quality = evidence.prepare(pcm)
+    empty = dict(source="unavailable", transcript=None, changes=[])
+    if quality["issues"]:
+        return dict(reliable=False, reasons=quality["issues"], scores={}, words=[],
+                    assessmentStatus="insufficient_audio", audioQuality=quality, contentMatch=empty)
+    normalized = evidence.reference(text)
+    single = len(evidence.tokens(text)) == 1
+    if len(evidence.tokens(normalized)) > 40 or len(normalized) > 240:
+        return dict(reliable=False, reasons=["length"], scores={}, words=[],
+                    assessmentStatus="unsupported", audioQuality=quality, contentMatch=empty)
+    raw = op.assess(samples, normalized, acoustic=False, transcription=False, prosody=False)
+    transcript = original
+    if not transcript and cross_check and not single:
+        transcript = evidence.whisper(samples)
+    source = "conversation" if original else "whisper" if transcript else "unavailable"
+    return evidence.decide(raw, normalized, quality, transcript, source, single)
 
 
 def worker(pipe, loaded):
@@ -64,18 +60,18 @@ def worker(pipe, loaded):
                       OPENPRONOUNCE_PHONEME_MODEL=str(MODEL), OMP_NUM_THREADS=threads,
                       MKL_NUM_THREADS=threads, OPENBLAS_NUM_THREADS="1")
     while True:
-        data, text = pipe.recv()
+        data, text, original = pipe.recv()
         try:
             pcm = decode(data)
         except Exception:
-            del data, text
+            del data, text, original
             pipe.send((400, {"error": "Không đọc được âm thanh hoặc quá 20 giây."}))
             continue
         try:
             import torch
             torch.set_num_threads(int(threads))
             with torch.inference_mode():
-                result = assess(pcm, text)
+                result = assess(pcm, text, original, cross_check=True)
                 from openpronounce import phones
                 loaded.value = bool(phones._load_model.cache_info().currsize)
                 pipe.send((200, result))
@@ -84,4 +80,4 @@ def worker(pipe, loaded):
             print(type(exc).__name__, flush=True)
             pipe.send((503, {"error": "Không thể chấm lúc này."}))
         finally:
-            del pcm, data, text
+            del pcm, data, text, original

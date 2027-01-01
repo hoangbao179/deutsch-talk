@@ -1,4 +1,4 @@
-# Đánh giá phát âm V2.3
+# Đánh giá phát âm V2.3.1
 
 ## Lựa chọn và quyền sử dụng
 
@@ -15,7 +15,7 @@
 - Phonoryx MIT cho code mới. [Các head và base](https://github.com/zhihz/Phonoryx/blob/main/MODEL_LICENSE.md) theo [FunASR Model License 1.1](https://huggingface.co/FunAudioLLM/SenseVoiceSmall). Cần bảo lưu thỏa thuận và attribution khi phân phối. Chưa coi đây là phương án MIT trọn bộ.
 - Kokoro ONNX MIT, [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) Apache-2.0. V2.3 sử dụng lại gói voice đã cài từ release model-files-v1.0. Chưa thẩm định lại quyền phân phối từng voice, dữ liệu giọng hoặc dependency. Không xếp hạng độ tự nhiên.
 
-## Hợp đồng local
+## Hợp đồng local V2.3.1
 
 Gateway GET /api/pronunciation/capabilities, POST /api/pronunciation/assess. Mặc định tắt. Cho phép loopback cùng cổng không qua proxy và tùy chọn đúng host ngrok trong PRONUNCIATION_PUBLIC_ORIGIN, yêu cầu Origin khớp khi POST, mã Bearer riêng cho Lab và xác nhận license theo GUIDE-V2.3. GET cùng nguồn có thể thiếu Origin. Mã không được chuyển tiếp đến Python. Không cấu hình proxy xóa dấu vết chuyển tiếp hoặc viết lại host tới localhost. Python 127.0.0.1:8003 có GET /health, GET /capabilities, POST /assess và POST /release nội bộ.
 
@@ -23,9 +23,16 @@ POST gateway nhận body audio nhị phân, X-Demo-Request=1, X-Language=en, X-M
 
 Adapter gọi assess với acoustic, transcription và prosody đều false như CLI Fast. Ba cờ này bỏ so sánh với audio tổng hợp, chép từ và đường cong ngữ điệu. Bộ chấm vẫn lấy đặc trưng cao độ và năng lượng từ audio. Map total, accuracy, fluency, prosodic sang overall, accuracy, fluency, prosody. Không có điểm từ hoặc điểm âm vị. Chỉ dùng cờ mispronounced của engine và thời gian căn chỉnh. Bỏ các từ có cách đọc do engine phỏng đoán. Chuỗi expected và actual là token của engine, chưa đủ căn cứ gắn nhãn IPA hay trọng âm.
 
-Free speech native cần model chép lời khác. V2.3 lấy câu người dùng xác nhận để chấm có tham chiếu. Không gọi lại Whisper. Không có bộ nhận diện sai ngôn ngữ riêng. Engine có thể bỏ qua một số lỗi nội dung hoặc khác biệt accent. Khi tín hiệu, căn chỉnh hoặc độ dài không đủ tin cậy, trả reliable=false, reasons và scores rỗng. Với một từ đơn chỉ luyện nghe nói.
+Free speech native cần model chép lời khác. V2.3 lấy câu người dùng xác nhận để chấm có tham chiếu. X-Original chỉ được gửi với free-speech và chứa turn.original, tách khỏi reference đã chỉnh. Đây là thông tin do client cung cấp, không phải chứng nhận. Khi thiếu bản gốc, hoặc khi đọc mẫu, worker gọi Whisper local 8001 với language=en, vad=off trên PCM đã cắt, không prompt. Nếu bận, lỗi hoặc quá 12 giây, contentMatch.source là unavailable và Lab vẫn dùng OpenPronounce. Không có bộ nhận diện sai ngôn ngữ riêng. Engine có thể bỏ qua một số lỗi nội dung hoặc khác biệt accent. Khi tín hiệu, căn chỉnh hoặc độ dài không đủ tin cậy, trả reliable=false, reasons và scores rỗng. Với một từ đơn chỉ luyện nghe nói.
 
-## Đo trên PC Windows
+## Chính sách 2.3.1
+
+- Áp dụng riêng trong worker. Cửa sổ RMS 25 ms theo audio.quality, ngưỡng tương đối 35 dB theo audio.split_speech và đệm 320 ms. Chỉ lấy biên ngoài, không tăng gain. speechMs là khoảng từ đầu đến cuối hoạt động âm thanh, gồm khoảng nghỉ, không phải thời gian hữu thanh thuần. Đây là ước lượng theo năng lượng, tiếng nền mạnh có thể giữ biên. Timestamp trả về đã cộng offsetMs.
+- Dùng tokenizer tương ứng g2p.words_of, số nguyên theo number_words và một số dạng rút gọn không mơ hồ. Căn chỉnh Levenshtein trên từ, chi phí 0 cho đồng âm theo từ điển, bỏ qua cách đọc phỏng đoán khi xác nhận. Không tự giải nghĩa 's hay 'd. Từ điển chỉ có cách đọc đầu tiên, không xử lý chắc chắn từ đa âm theo ngữ cảnh.
+- assessmentStatus gồm assessed, needs_review, content_mismatch, insufficient_audio, low_confidence và unsupported. reliable biểu thị có thể hiện điểm câu. scores ánh xạ nguyên giá trị. Không nâng reliable của engine. Lỗi âm thanh, một từ, không đủ dữ liệu, missing do engine phát hiện hoặc nhiều bằng chứng cùng xác nhận sai lệch sẽ ẩn điểm. Whisper riêng lẻ chỉ đưa gợi ý. Content mismatch cần Whisper khác câu cùng alignment thất bại, extra speech vượt ngưỡng upstream, hoặc hỗ trợ tại cùng vị trí từ missing, extra hay chuỗi actual trùng cách đọc từ thay thế. Không có điểm tự tính.
+- wordEvidence giữ thông tin kể cả từ bị thiếu. words là phần có thể luyện. mispronunciationProbability và missingProbability là dự đoán lỗi. phones[].heard có thể được upstream gán bằng expected khi dự đoán lỗi thấp. detected dùng actual trên đoạn âm thanh. sentence_probability trong alignment ước lượng khớp câu. extraSpeech là sự kiện âm thanh, còn contentMatch.changes là khác biệt văn bản có thể sai. Xem [benchmark](benchmark-v231.md).
+
+## Đo trên PC Windows (V2.3 cũ)
 
 Ryzen 5 7500F, 32 GB, RTX 5060 Ti 16 GB. BALANCED LM Studio Qwen3 8B. Health thực tế của Whisper là turbo CUDA INT8_FLOAT16. Kokoro CPU. Dùng npm run pronunciation:benchmark. Bản Torch 2.8.0+cpu tải khoảng 619 MB. Ghim NumPy 2.2.6 và Numba 0.61.2 sau khi JIT bản mới chạy rất lâu. Lần probe đầu gồm tạo cache JIT mất 30,03 giây. Sau đó từ service chưa nạp model, lần chấm đầu gồm nạp thư viện, model và inference mất 8,25 giây. Không tách riêng thời gian đọc weights.
 

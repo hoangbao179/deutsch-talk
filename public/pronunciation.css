@@ -24,7 +24,7 @@
 .scoreRow{justify-content:space-around;text-align:center;margin:14px 0;color:#606886;font-size:14px}
 .scoreRow strong{display:block;font-size:21px;color:#272c54}
 .scoreRing{display:grid;place-items:center;width:84px;aspect-ratio:1;border-radius:50%;font-size:22px;font-weight:700;color:#453bd4;background:radial-gradient(closest-side,white 81%,transparent 83%),conic-gradient(#5546df var(--score),#edf0fa 0)}
-.labResult.uncertain strong{color:#7d424c;background:#ffedf0;border-radius:6px;padding:3px 7px}
+.labResult.uncertain strong{color:#505972;background:#eff1f6;border-radius:6px;padding:3px 7px}
 .labResult.uncertain p{color:#636d85}
 .studio button.attention{background:#fff1c2;color:#825607}
 @media(max-width:540px){
@@ -36,3 +36,11 @@
  .voiceEntry button:first-of-type{padding:5px}
  .scoreRow{display:grid;grid-template-columns:1fr 1fr;justify-items:center}
 }
+
+.labEvidence{padding:12px 16px;margin-bottom:14px;border-left:4px solid #969db4;background:#f5f6fa;border-radius:10px;overflow-wrap:anywhere}
+.labEvidence small{display:block;font-size:13px;color:#56617b;margin-top:7px}
+.labEvidence[data-state=match]{border-color:#158567;background:#eefaf5}
+.labEvidence[data-state=different]{border-color:#bc484a;background:#fff1f1}
+.labEvidence[data-state=review]{border-color:#ce8a12;background:#fff8e9}
+.labEvidence p{font-size:14px;margin:8px 0 0}
+.studio input.labText{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccd2ed;border-radius:10px}
