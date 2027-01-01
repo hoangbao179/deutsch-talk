@@ -17,7 +17,7 @@
 
 ## Hợp đồng local
 
-Gateway GET /api/pronunciation/capabilities, POST /api/pronunciation/assess. Chỉ cho host và origin loopback cùng cổng, chặn header proxy, mặc định tắt. Không cấu hình proxy xóa dấu vết chuyển tiếp hoặc viết lại host tới localhost. Python 127.0.0.1:8003 có GET /health, GET /capabilities, POST /assess và POST /release nội bộ.
+Gateway GET /api/pronunciation/capabilities, POST /api/pronunciation/assess. Mặc định tắt. Cho phép loopback cùng cổng không qua proxy và tùy chọn đúng host ngrok trong PRONUNCIATION_PUBLIC_ORIGIN, yêu cầu Origin khớp khi POST, mã Bearer riêng cho Lab và xác nhận license theo GUIDE-V2.3. GET cùng nguồn có thể thiếu Origin. Mã không được chuyển tiếp đến Python. Không cấu hình proxy xóa dấu vết chuyển tiếp hoặc viết lại host tới localhost. Python 127.0.0.1:8003 có GET /health, GET /capabilities, POST /assess và POST /release nội bộ.
 
 POST gateway nhận body audio nhị phân, X-Demo-Request=1, X-Language=en, X-Mode=read-aloud hoặc free-speech, X-Reference URL-encoded. Một lượt xử lý, không có chỗ chờ, 12 lần/phút ở gateway, tối đa 6 MiB và 20 giây. Decode PyAV xuống float mono 16 kHz từ WAV, Ogg, WebM hoặc MP4 nếu codec hỗ trợ. Hủy hoặc hết hạn inference 75 giây sẽ dừng worker. Worker tự dỡ sau 300–600 giây. Chạy inference offline với hai luồng và một process riêng.
 

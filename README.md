@@ -1,6 +1,6 @@
 # Lingua Talk V2.3
 
-[Hướng dẫn V2.3](GUIDE-V2.3.md) · Thư viện giọng đọc English và Luyện phát âm local. Xem [engine, license và benchmark](docs/pronunciation-research.md). Lab mặc định tắt. Cài riêng bằng `npm run pronunciation:setup`, đặt `PRONUNCIATION_ENABLED=true` trong .env rồi chạy `npm run dev`. Chỉ sử dụng qua localhost.
+[Hướng dẫn V2.3](GUIDE-V2.3.md) · Thư viện giọng đọc English và Luyện phát âm local. Xem [engine, license và benchmark](docs/pronunciation-research.md). Lab mặc định tắt. Cài riêng bằng `npm run pronunciation:setup`, đặt `PRONUNCIATION_ENABLED=true` trong .env rồi chạy `npm run dev`. Mặc định chỉ dùng qua localhost. Xem GUIDE-V2.3.md để cấu hình ngrok, mã truy cập và điều kiện giấy phép.
 
 [Hướng dẫn V2.2](GUIDE-V2.2.md) · Tin nhắn thoại, nghe đối chiếu, Smart Voice và luyện rảnh tay.
 

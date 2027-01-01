@@ -52,6 +52,13 @@ async function openLab(turn){
   note.setAttribute('role','status');
   d.append(part('p','studioNote',turn?'Bản chép lời chỉ là gợi ý. Hội thoại gốc được giữ nguyên.':'Đọc thành tiếng · English · Tối đa 20 giây'),label,tools,controls,note,out,detail);
   const abort=new AbortController();
+  const access=part('input','labText');
+  access.type='password';access.autocomplete='off';access.maxLength=128;
+  access.placeholder='Mã truy cập luyện phát âm';
+  access.setAttribute('aria-label',access.placeholder);
+  access.hidden=true;
+  tools.before(access);
+  const headers=()=>access.value?{Authorization:'Bearer '+access.value}:{};
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();},{signal:abort.signal});
   let source=turn,owned,cap,busy=false,recording=false,segmentTimer;
   function stop(){
@@ -141,7 +148,7 @@ async function openLab(turn){
       let result=cache.get(key);
       if(!result){
         const res=await fetch('/api/pronunciation/assess',{method:'POST',body:source.blob,signal:abort.signal,
-          headers:{'X-Demo-Request':'1','X-Language':'en','X-Mode':mode,'X-Reference':encodeURIComponent(text)}});
+          headers:{...headers(),'X-Demo-Request':'1','X-Language':'en','X-Mode':mode,'X-Reference':encodeURIComponent(text)}});
         result=await res.json();
         if(!res.ok)throw Error(result.error||'Dịch vụ chưa sẵn sàng.');
         if(cache.size>=8)cache.delete(cache.keys().next().value);
@@ -165,7 +172,21 @@ async function openLab(turn){
   d.onclose=()=>{abort.abort();stop();dispose();};
   window.addEventListener('pagehide',()=>{abort.abort();stop();dispose();},{once:true,signal:abort.signal});
   sync();note.textContent='Đang kiểm tra dịch vụ…';
-  try{cap=await (await fetch('/api/pronunciation/capabilities',{signal:abort.signal})).json();}catch{}
+  async function capabilities(){
+    const value=access.value;
+    try{
+      const response=await fetch('/api/pronunciation/capabilities',{headers:headers(),signal:abort.signal});
+      const info=await response.json();
+      if(value!==access.value)return;
+      cap=info;
+      access.hidden=!cap.requiresToken && !access.value;
+    }catch{cap=null;}
+    if(!recording)reset();
+  }
+  access.oninput=()=>{cap=null;sync();};
+  access.onchange=capabilities;
+  access.onkeydown=e=>{if(e.key==='Enter')access.blur();};
+  await capabilities();
   if(!recording){sync();note.textContent=cap?.enabled?'':cap?.error||'Dịch vụ phát âm chưa sẵn sàng.';}
 }
 document.getElementById('openLab').onclick=()=>openLab();

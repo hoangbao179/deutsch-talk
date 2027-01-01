@@ -24,6 +24,27 @@ test('public tunnel, wrong origin, disabled or external endpoint never forward a
   assert.equal(calls,0);
 });
 
+test('only explicitly configured ngrok host and matching browser origin can assess',async()=>{
+  const host='demo.ngrok-free.app',origin='https://'+host;
+  const token='x'.repeat(32),authorization='Bearer '+token;
+  const env={PRONUNCIATION_ENABLED:'true',PRONUNCIATION_PUBLIC_ORIGIN:origin,
+    PRONUNCIATION_PUBLIC_TOKEN:token,PRONUNCIATION_PUBLIC_LICENSE_CONFIRMED:'true'};
+  const call=setup(()=>Response.json({enabled:true}),env);
+  for(const override of [{PRONUNCIATION_PUBLIC_TOKEN:''},{PRONUNCIATION_PUBLIC_LICENSE_CONFIRMED:'false'},
+    {PRONUNCIATION_PUBLIC_ORIGIN:''},{PRONUNCIATION_PUBLIC_ORIGIN:'http://'+host}]){
+    assert.equal((await setup(assert.fail,{...env,...override})({host,origin,authorization})).status,403);
+  }
+  assert.equal((await call({host,authorization})).status,403);
+  assert.equal((await call({host,origin})).status,401);
+  assert.equal((await call({host,origin,authorization:authorization+'x'})).status,401);
+  assert.equal((await call({host},'GET')).data.requiresToken,true);
+  assert.equal((await call({host,authorization},'GET')).data.enabled,true);
+  assert.equal((await call()).status,200);
+  assert.equal((await call({host,origin,authorization,'x-forwarded-proto':'https'})).status,200);
+  assert.equal((await call({host,authorization,origin:'https://another.ngrok-free.app'})).status,403);
+  assert.equal((await call({host:'another.ngrok-free.app'})).status,403);
+});
+
 test('one inference, separate limit, no implicit scores and unavailable service',async()=>{
   let finish;
   const call=setup(()=>new Promise(resolve=>{finish=()=>resolve(Response.json({reliable:false,scores:{}}));}));
@@ -44,4 +65,21 @@ test('favorites tolerate corrupted storage and retain valid runtime IDs only',as
     vm.runInNewContext(src,ctx);
     assert.deepEqual([...ctx.voiceFavorites(['af_bella'])],expected);
   }
+});
+
+test('abort and deadline release the shared gate',async()=>{
+  let close;
+  const route=pronunciationGateway({env:{PRONUNCIATION_ENABLED:'true'},timeoutMs:20,
+    json:(_,code)=>code,body:async()=>Buffer.from('wav'),
+    fetcher:(_, {signal})=>new Promise((_,reject)=>{
+      const timer=setTimeout(()=>reject(Error('stalled')),500);
+      signal.addEventListener('abort',()=>{clearTimeout(timer);reject(signal.reason);});
+    })});
+  const run=()=>route({socket:{localPort:31789},method:'POST',headers:{host:'localhost:31789','x-demo-request':'1'}},
+    {once:(_,fn)=>{close=fn;}},'/api/pronunciation/assess');
+  const request=run();
+  await new Promise(resolve=>setImmediate(resolve));
+  close();
+  assert.equal(await request,503);
+  assert.equal(await run(),503);
 });
