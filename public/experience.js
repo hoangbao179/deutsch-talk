@@ -113,6 +113,7 @@ async function coach(kind){
     const data=await response.json();
     if(coachRequest!==controller)return;
     if(!response.ok || !Array.isArray(data.items))throw Error();
+    if(typeof recordCoachNotes==='function')recordCoachNotes(kind,data.items);
     showCoach(kind==='ideas'?'Thử nói theo một trong các cách sau':'Cụm từ bạn có thể dùng',topicPrompt?[topicPrompt,...data.items]:data.items);
   }catch{
     if(coachRequest===controller)showCoach('Chưa lấy được gợi ý. Hãy thử lại.',[]);

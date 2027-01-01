@@ -787,3 +787,120 @@ test('Coach unlocks for roleplay scenarios while hiding topic switcher and C1 re
  assert.equal(details.children[1].textContent,tip);
  assert.equal(turn.corrected,null);
 });
+
+const extraSources=await Promise.all(['voice-library.js','pronunciation.js','session-tools.js'].map(name=>readFile(new URL('../public/'+name,import.meta.url),'utf8')));
+async function attachSessionTools(b){
+ const doc=b.context.document;
+ const baseCreate=doc.createElement;
+ const downloads=[];
+ let copied='';
+ doc.body=b.get('body');
+ doc.createElement=tag=>{
+  const node=baseCreate(tag);
+  node.tag=tag;
+  node.listeners={};
+  node.addEventListener=(ev,fn)=>{node.listeners[ev]=[...(node.listeners[ev]||[]),fn];};
+  node.showModal=()=>{node.open=true;};
+  node.close=()=>{node.open=false;for(const fn of node.listeners.close||[])fn();};
+  node.click=()=>{downloads.push({href:node.href,download:node.download});};
+  return node;
+ };
+ doc.querySelector=sel=>sel==='.studio'?doc.body.children.find(c=>c.className==='studio'&&c.open):null;
+ b.context.navigator.clipboard={writeText:async text=>{copied=text;}};
+ for(const src of extraSources)vm.runInContext(src,b.context);
+ await settle();
+ return {downloads,copied:()=>copied};
+}
+
+test('teacher-mode persona bar persists only enum ID and attaches studentPersona exclusively in teacher-mode',async()=>{
+ const saved=new Map([['lingua.preferences','{"language":"en","level":"B2"}'],['lingua.studentPersona','invalid-value']]);
+ const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ const b=await browser(storage);b.get('autoplay').checked=false;
+ await attachSessionTools(b);
+ assert.equal(b.get('teacherBar').hidden,true);
+ await send(b,'Hello in free talk');
+ assert.equal(latestChat(b).studentPersona,undefined);
+
+ selectScenario(b,'teacher-mode');
+ assert.equal(b.get('teacherBar').hidden,false);
+ assert.equal(b.get('personaChoices').children.length,4);
+ assert.equal(b.get('personaChoices').children[0]['aria-pressed'],'true');
+
+ // Switch to common-errors persona
+ b.get('personaChoices').children[1].onclick();
+ assert.equal(saved.get('lingua.studentPersona'),'common-errors');
+ assert.equal(b.get('personaChoices').children[1]['aria-pressed'],'true');
+ await send(b,'Please use the past tense in a sentence.');
+ assert.equal(latestChat(b).studentPersona,'common-errors');
+
+ // Switching back to job-interview hides teacherBar and stops sending studentPersona
+ selectScenario(b,'job-interview');
+ assert.equal(b.get('teacherBar').hidden,true);
+ await send(b,'I managed a team of teachers.');
+ assert.equal(latestChat(b).studentPersona,undefined);
+});
+
+test('RAM-only session recap aggregates grammar, C1 upgrades, Coach words and pronunciation, tracks undo/reset and revokes download URLs',async()=>{
+ const stored=new Map([['lingua.preferences','{"language":"en","level":"C1"}']]);
+ const storage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v)};
+ const b=await browser(storage);b.get('autoplay').checked=false;
+ const tools=await attachSessionTools(b);
+
+ // 1. Coach lookup
+ b.harness.response=async(path,opts)=>{
+  const body=JSON.parse(opts.body);
+  if(body.assist==='words')return Response.json({items:['pedagogical scaffolding — dẫn dắt sư phạm']});
+  if(body.text.includes('has taught'))return Response.json({
+   reply:'That is impressive.',
+   corrected:'I have taught English for six years.',
+   feedback:'Với chủ ngữ I, dùng have taught.'
+  });
+  return Response.json({
+   reply:'Good point.',
+   corrected:body.text,
+   feedback:'Gợi ý C1: "This methodology fosters learner autonomy."'
+  });
+ };
+ await b.get('words').onclick();
+ // 2. Grammar correction turn
+ await send(b,'I has taught English for six years.');
+ // 3. Natural phrasing upgrade turn
+ await send(b,'I think this method helps students work alone.');
+ // 4. Pronunciation Lab entry in RAM
+ inspect(b,`labHistory.set('I would like to improve.',[{scores:{overall:78},words:[{word:'improve',attention:true,expected:['IH','M'],detected:['IY','M']}]}])`);
+
+ // Verify nothing personal leaked to localStorage
+ for(const val of stored.values()){
+  assert.doesNotMatch(val,/taught|scaffolding|autonomy|improve/i);
+ }
+
+ // Open recap modal, copy and download Markdown
+ await b.get('openRecap').onclick();
+ const modal=b.context.document.querySelector('.studio');
+ assert.ok(modal);
+ const buttons=modal.children.find(c=>c.className==='studioRow').children;
+ await buttons[0].onclick();
+ const md=tools.copied();
+ assert.match(md,/I have taught English for six years\./);
+ assert.match(md,/fosters learner autonomy/);
+ assert.match(md,/pedagogical scaffolding/);
+ assert.match(md,/improve \(mẫu: IH M · nghe được: IY M\)/);
+
+ const revokedBefore=b.revoked.length;
+ buttons[1].onclick();
+ assert.equal(tools.downloads.length,1);
+ assert.match(tools.downloads[0].download,/^lingua-talk-en-c1-.*\.md$/);
+ await b.advance(300);
+ assert.equal(b.revoked.length,revokedBefore+1);
+ modal.close();
+
+ // Undoing the last turn immediately removes the C1 upgrade turn from recap
+ await inspect(b,'userTurns.at(-1).undo.onclick()');
+ const afterUndo=inspect(b,'formatRecapMarkdown(buildRecapData())');
+ assert.doesNotMatch(afterUndo,/fosters learner autonomy/);
+ assert.match(afterUndo,/I have taught English for six years\./);
+
+ // Reset clears all RAM notes (conversation, coachNotes, labHistory)
+ await b.get('reset').onclick();
+ assert.equal(inspect(b,'buildRecapData().isEmpty'),true);
+});

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import './public/conversation.js';
 const {resolve,maxBytes,historyLimit}=globalThis.Practice;
 const files = {
+  '/session-tools.js':['session-tools.js','text/javascript; charset=utf-8'],
   '/pronunciation.js':['pronunciation.js','text/javascript; charset=utf-8'],
   '/voice-library.js':['voice-library.js','text/javascript; charset=utf-8'],
   '/pronunciation.css':['pronunciation.css','text/css; charset=utf-8'],

@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/pronunciation.css">
   <script src="/voice-library.js" defer></script>
   <script src="/pronunciation.js" defer></script>
+  <script src="/session-tools.js" defer></script>
 </head>
 <body id="shell">
 <svg class="defs" aria-hidden="true">
@@ -46,6 +47,7 @@
       <label>Trình độ cố định<select id="level"></select></label>
     </details>
     <button id="openLab">Luyện phát âm</button>
+    <button id="openRecap" type="button">Phiếu ôn tập phiên</button>
     <div id="difficulty"></div>
     <div class="pair"><button id="easier">Dễ hơn</button><button id="harder">Khó hơn</button></div>
   </div>
@@ -85,6 +87,10 @@
         <button id="switchTopic" type="button">Đổi chủ đề</button>
         <button id="words" type="button">Từ vựng</button>
       </div>
+    </section>
+    <section id="teacherBar" aria-label="Kiểu học sinh AI" hidden>
+      <div id="personaChoices" class="coachTools" role="group" aria-label="Chọn kiểu học sinh AI"></div>
+      <small id="personaHint" class="hint"></small>
     </section>
     <section id="recordInfo" hidden>
       <div class="pair"><output id="elapsed"></output><progress id="remaining" max="1" value="1"></progress></div>

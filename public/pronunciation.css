@@ -1,4 +1,5 @@
-#openLab,#library{color:#4338ca;background:#eef2ff;border:1px solid #dce1ff;border-radius:12px;font-weight:650;padding:10px;width:100%}
+#openLab,#library,#openRecap{color:#4338ca;background:#eef2ff;border:1px solid #dce1ff;border-radius:12px;font-weight:650;padding:10px;width:100%}
+#openRecap{background:white;color:#363c65}
 .studio{box-sizing:border-box;width:min(610px,94vw);max-height:89dvh;overflow:auto;border:0;border-radius:22px;padding:0 24px 24px;background:white;color:#202748;box-shadow:0 24px 80px #17185033;line-height:1.5;overscroll-behavior:contain}
 .compareLink + .compareLink{margin-left:10px}
 .studio::backdrop{background:rgb(22 25 63 / 42%);backdrop-filter:blur(3px)}
@@ -44,3 +45,14 @@
 .labEvidence[data-state=review]{border-color:#ce8a12;background:#fff8e9}
 .labEvidence p{font-size:14px;margin:8px 0 0}
 .studio input.labText{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccd2ed;border-radius:10px}
+#teacherBar{margin:0 auto 6px;max-width:620px}
+#teacherBar .coachTools{flex-wrap:wrap;gap:6px}
+#teacherBar button{background:#f1efff;color:#44389f;border:1px solid transparent;font-size:13px;padding:7px 11px;min-height:36px}
+#teacherBar button:hover,#teacherBar button:focus-visible{background:#e2deff}
+#teacherBar button[aria-pressed=true]{background:#e5e0ff;border-color:var(--ink);color:var(--ink);font-weight:600}
+#personaHint{display:block;margin-top:4px}
+.recapBlock{padding-top:14px;border-top:1px solid #dce0f3;margin-top:14px}
+.recapItem{padding:10px 14px;margin:8px 0;background:#f7f8fd;border-left:3px solid #5546df;border-radius:10px;overflow-wrap:anywhere}
+.recapItem.polish{border-color:#158567;background:#eefaf5}
+.recapItem small{display:block;font-size:12px;color:#56617b;font-weight:600}
+.recapItem p{margin:4px 0 0;font-size:14px}

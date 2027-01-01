@@ -41,6 +41,12 @@
     ['Could we practise subtle differences in register?', 'How can I convey reservations without sounding dismissive?']
   ];
   scenarios.forEach((s,i)=>s.en?.push(...advanced[i]));
-  globalThis.Lingua = {languages,levels,scenarios,
+  const studentPersonas = [
+    ['cooperative','Học sinh hợp tác','Làm bài theo hướng dẫn, hỏi ngắn khi chưa rõ.'],
+    ['common-errors','Hay mắc lỗi điển hình','Tự nhiên mắc 1–2 lỗi ngữ pháp/dùng từ để giáo viên tập gợi mở sửa lỗi.'],
+    ['curious','Hay hỏi sâu sắc thái','Thường hỏi thêm vì sao hoặc so sánh cách diễn đạt để giáo viên giải thích.'],
+    ['hesitant','Rụt rè, cần gợi mở','Trả lời ngắn, thiếu tự tin, cần giáo viên chia nhỏ câu hỏi dẫn dắt.']
+  ].map(([id,name,description]) => ({id,name,description}));
+  globalThis.Lingua = {languages,levels,scenarios,studentPersonas,
     opener: (scenario,language,level) => scenario[language][levels.indexOf(level)]};
 }

@@ -351,3 +351,37 @@ test('B2–C2 natural upgrade preserves substantive phrasing tips on valid gramm
  const generic=await (await post({language:'en',level:'C1',text})).json();
  assert.equal(generic.feedback,'AI không đề xuất sửa ngữ pháp cho câu này.');
 });
+
+test('teacher-mode supports validated student personas, serves session-tools.js and rejects invalid persona usage',async t=>{
+ const prompts=[];
+ const {base,post}=await fixture(t,{fetcher:async(_,opts)=>{
+  prompts.push(JSON.parse(opts.body).messages[0].content);
+  return good();
+ }});
+ const asset=await fetch(base+'/session-tools.js');
+ assert.equal(asset.status,200);
+ assert.match(asset.headers.get('content-type'),/javascript/);
+
+ for(const [persona,pattern] of [
+  ['cooperative',null],
+  ['common-errors',/eliciting\/recasting/],
+  ['curious',/sắc thái từ vựng/],
+  ['hesitant',/ngập ngừng/]
+ ]){
+  const res=await post({language:'en',level:'B1',scenario:'teacher-mode',studentPersona:persona,text:'Make a sentence with present perfect.'});
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.corrected,'');assert.equal(body.feedback,'');
+  const latest=prompts.at(-1);
+  if(pattern)assert.match(latest,pattern);
+  else assert.doesNotMatch(latest,/Phong cách học sinh hiện tại/);
+ }
+ for(const bad of [
+  {language:'en',level:'B1',scenario:'teacher-mode',studentPersona:'unknown',text:'Hi'},
+  {language:'en',level:'B1',scenario:'teacher-mode',studentPersona:123,text:'Hi'},
+  {language:'en',level:'B1',scenario:'free-talk',studentPersona:'curious',text:'Hi'},
+  {language:'en',level:'B1',scenario:'job-interview',studentPersona:'hesitant',text:'Hi'}
+ ]){
+  assert.equal((await post(bad)).status,400);
+ }
+});
