@@ -57,6 +57,9 @@ function Start-Owned($Name, $File, $Arguments) {
         Move-Item -LiteralPath $state -Destination "$state.stale-$([guid]::NewGuid())"
     }
     $proc = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $Runtime "$Name.out.log") -RedirectStandardError (Join-Path $Runtime "$Name.err.log")
+    if ($Name -in @('stt', 'tts', 'pronunciation')) {
+        try { $proc.PriorityClass = 'BelowNormal' } catch { }
+    }
     $record = @{ pid = $proc.Id; started = $proc.StartTime.ToUniversalTime().Ticks.ToString(); executable = [IO.Path]::GetFullPath($File); root = $Root }
     if ($Name -eq 'ollama') { $record.model=$config.OLLAMA_MODEL; $record.endpoint=$config.OLLAMA_URL }
     $record | ConvertTo-Json | Set-Content $state

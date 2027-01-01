@@ -6,6 +6,12 @@ if ((Test-Path $lab) -and (Test-OwnedProcess (Get-Content $lab -Raw | ConvertFro
     try { Invoke-RestMethod "$($config.PRONUNCIATION_URL)/release" -Method Post -Headers @{'X-Lingua'='1'} -TimeoutSec 6 }
     catch { Write-Warning 'Pronunciation busy or offline.' }
 }
+$sttState = Join-Path $Runtime 'stt.json'
+if ((Test-Path $sttState) -and (Test-OwnedProcess (Get-Content $sttState -Raw | ConvertFrom-Json)) -and
+    $config.STT_URL -match '^http://(localhost|127\.0\.0\.1):[0-9]+$') {
+    try { $null = Invoke-RestMethod "$($config.STT_URL)/release" -Method Post -Headers @{'X-Lingua'='1'} -TimeoutSec 6 }
+    catch { Write-Warning 'STT busy or offline.' }
+}
 $lmState = Join-Path $Runtime 'lm-owner.json'
 if ((Test-Path $lmState) -and (Probe "$($config.LMSTUDIO_URL)/v1/models")) {
     & (Find-Tool node) (Join-Path $PSScriptRoot 'release.mjs')

@@ -738,3 +738,52 @@ test('coaching leaves conversation untouched and topic accompanies only the next
  await send(b,'On Monday');assert.equal(latestChat(b).topic,undefined);
  assert.equal(inspect(b,'history.length'),2);
 });
+
+test('Smart Voice uses AudioWorklet on the audio thread, cleans up on stop, falls back on failure and throttles canvas FPS',async()=>{
+ const b=await browser();vad(b);b.get('autoplay').checked=false;
+ let strokes=0;
+ b.get('waveform').getContext=()=>({clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){strokes++;}});
+ await b.get('talk').onclick();await settle();
+ assert.equal(b.worklets.length,1);
+ assert.equal(b.worklets[0].options.numberOfOutputs,0);
+ assert.equal(strokes,1);
+ const sent=[];
+ b.worklets[0].port.postMessage=msg=>sent.push(msg);
+ // Next frame at +16ms must not redraw the 24 FPS (~42ms) throttled canvas.
+ await b.frame(.05);assert.equal(strokes,1);
+ await b.advance(30);await b.frame(.05);assert.equal(strokes,2);
+ await b.pcm(0,128);
+ assert.equal(inspect(b,'capture.analyzedSamples'),2048);
+ await b.get('discard').onclick();
+ assert.deepEqual(sent,['stop']);
+ assert.equal(b.worklets[0].port.closed,true);
+ assert.equal(b.worklets[0].disconnected,true);
+
+ // If AudioWorklet module loading fails, recording continues cleanly with AnalyserNode fallback.
+ b.context.window.AudioWorkletNode=class{constructor(){throw Error('worklet blocked');}};
+ await b.get('talk').onclick();await settle();
+ assert.equal(inspect(b,'capture.useWorklet'),false);
+ assert.equal(inspect(b,'diagnostics.captureMode'),'analyser');
+ await b.get('discard').onclick();
+});
+
+test('Coach unlocks for roleplay scenarios while hiding topic switcher and C1 renders natural phrasing upgrade',async()=>{
+ const b=await browser({getItem:()=>'{"language":"en","level":"C1"}',setItem(){}});
+ b.get('autoplay').checked=false;
+ selectScenario(b,'job-interview');
+ assert.equal(b.get('coach').hidden,false);
+ assert.equal(b.get('switchTopic').hidden,true);
+ selectScenario(b,'teacher-mode');
+ assert.equal(b.get('coach').hidden,true);
+ selectScenario(b,'job-interview');
+ const text='I think my experience is very good for this team.';
+ const tip='Gợi ý C1: "My background aligns closely with this team’s goals."';
+ b.harness.response=async()=>Response.json({reply:'Tell me more.',corrected:text,feedback:tip});
+ await send(b,text);
+ const turn=inspect(b,'userTurns.at(-1)');
+ const aiBox=inspect(b,'replies.at(-1).box');
+ const details=aiBox.children.find(x=>x.children?.[0]?.textContent==='Gợi ý diễn đạt · C1');
+ assert.ok(details);
+ assert.equal(details.children[1].textContent,tip);
+ assert.equal(turn.corrected,null);
+});

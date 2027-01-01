@@ -38,5 +38,48 @@ class DecoderTests(unittest.TestCase):
         self.assertIsNone(stats['dbfs'])
         self.assertEqual(np.max(audio), 0)
 
+    def test_idle_ttl_and_manual_release(self):
+        import json
+        import threading
+        import time
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+        import stt
+
+        class DummyModel:
+            pass
+
+        old_model, old_ttl, old_last = stt.model, stt.TTL, stt.last_used
+        server = stt.BoundedServer(('127.0.0.1', 0), stt.Handler)
+        url = f'http://127.0.0.1:{server.server_port}'
+        threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True).start()
+        try:
+            stt.model = DummyModel()
+            stt.TTL = 300
+            stt.last_used = time.monotonic()
+            with urlopen(url + '/health') as r:
+                health = json.load(r)
+                self.assertTrue(health['ok'])
+                self.assertTrue(health['loaded'])
+            with self.assertRaises(HTTPError) as forbidden:
+                urlopen(Request(url + '/release', data=b'', method='POST'))
+            self.assertEqual(forbidden.exception.code, 403)
+            with urlopen(Request(url + '/release', data=b'', headers={'X-Lingua': '1'}, method='POST')) as r:
+                self.assertFalse(json.load(r)['loaded'])
+            self.assertIsNone(stt.model)
+            stt.model = DummyModel()
+            stt.TTL = 1
+            stt.last_used = time.monotonic() - 2
+            server.service_actions()
+            self.assertIsNone(stt.model)
+            with urlopen(url + '/health') as r:
+                health = json.load(r)
+                self.assertTrue(health['ok'])
+                self.assertFalse(health['loaded'])
+        finally:
+            server.shutdown()
+            server.server_close()
+            stt.model, stt.TTL, stt.last_used = old_model, old_ttl, old_last
+
 if __name__ == '__main__':
     unittest.main()

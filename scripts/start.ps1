@@ -1,7 +1,7 @@
 ﻿param([switch]$OpenBrowser)
 . "$PSScriptRoot/common.ps1"
 $config = Read-Config
-foreach ($key in 'AI_PROFILE','LLM_PROVIDER','LMSTUDIO_MODEL','OLLAMA_MODEL','AI_MAX_CONTEXT','AI_IDLE_TTL_SECONDS') {
+foreach ($key in 'AI_PROFILE','LLM_PROVIDER','LMSTUDIO_MODEL','OLLAMA_MODEL','AI_MAX_CONTEXT','AI_IDLE_TTL_SECONDS','STT_IDLE_TTL_SECONDS','STT_CPU_THREADS') {
     if ($config[$key]) { Set-Item "Env:$key" $config[$key] }
 }
 $env:HF_HUB_OFFLINE = '1'

@@ -286,7 +286,8 @@ function initExperience(){
 function smart(){return !!vadModule && (hands==='active'||(prefs.voiceMode==='smart' && prefs.delay>0));}
 function experienceControls(locked){
   const busy=locked || state==='SPEAKING' || !!draft;
-  el.coach.hidden=prefs.scenario!=='free-talk' || !!draft || !!capture || opening || hands==='active';
+  el.coach.hidden=prefs.scenario==='teacher-mode' || !!draft || !!capture || opening || hands==='active';
+  el.switchTopic.hidden=prefs.scenario!=='free-talk';
   for(const button of [el.ideas,el.words,el.switchTopic])button.disabled=busy;
   for(const key of ['learning','easier','harder','setupAgain','testMic','voiceMode','delay','sensitivity','waitSeconds','duration','review','sample','newChat'])
     el[key].disabled=busy || hands!=='off';
@@ -487,7 +488,11 @@ function fallback(s){
     s.recordingError='Không thể nhận giọng rảnh tay. Hãy kiểm tra microphone.';
     void finishCapture(s,false);return;
   }
-  s.smart=false; s.analyze=null; s.gate=null; vadModule=null;
+  s.smart=false; s.analyze=null; s.pushPcm=null; s.useWorklet=false; s.gate=null; vadModule=null;
+  if(s.worklet){
+    try{s.worklet.port.postMessage('stop');}catch{}
+    s.worklet.port.onmessage=null; s.worklet.port.close?.(); s.worklet.disconnect(); s.worklet=null;
+  }
   el.countdown.hidden=true;
   if(hands==='active'){hands='off';}
   setState('RECORDING','Không thể tự nhận giọng. Nhấn mic để kết thúc.');
@@ -526,10 +531,26 @@ function attachDetector(s){
     const next=gate.deadline==null?'RECORDING':'SILENCE_COUNTDOWN';
     if(state!==next)setState(next,next==='RECORDING'?'Đang nghe bạn nói…':'Nói tiếp hoặc chờ để gửi');
   },gate.profile.mode,gate.profile.verify);
-  // Consume only new samples from the existing analyser, even at high display refresh rates.
+  const push=fresh=>{
+    s.analyzedSamples+=fresh.length;
+    if(s.handsFree){
+      if(s.pcm)appendSpeech(s,fresh);
+      else s.pre.push(fresh);
+    }
+    consume(fresh);
+  };
+  // Fallback when AudioWorklet is unavailable: consume only new samples from the analyser.
   let cursor=Math.round(ctx.currentTime*ctx.sampleRate);
   s.gate=gate;
+  s.pushPcm=chunk=>{
+    if(s.closed || s!==capture || s.finishing || !(chunk?.length>0))return;
+    try{
+      push(chunk);
+      if(!s.closed)drawClock(s,performance.now());
+    }catch{fallback(s);}
+  };
   s.analyze=samples=>{
+    if(s.useWorklet)return;
     const position=Math.round(ctx.currentTime*ctx.sampleRate);
     if(position-cursor>samples.length || position<cursor){
       // Do not trust a tail spanning a gap or a frame split across it.
@@ -538,14 +559,30 @@ function attachDetector(s){
     const size=Math.min(samples.length,position-cursor);
     cursor=position;
     if(!(size>0))return;
-    const fresh=samples.subarray(samples.length-size);
-    s.analyzedSamples+=size;
-    if(s.handsFree){
-      if(s.pcm)appendSpeech(s,fresh);
-      else s.pre.push(fresh);
-    }
-    consume(fresh);
+    push(samples.subarray(samples.length-size));
   };
+}
+async function attachWorklet(s){
+  const ctx=s.context, WorkletNode=window.AudioWorkletNode;
+  if(!ctx?.audioWorklet?.addModule || !WorkletNode)return;
+  s.useWorklet=true;
+  try{
+    await ctx.audioWorklet.addModule('/pcm-worklet.js');
+    if(s.closed || s!==capture || s.finishing)return;
+    const worklet=new WorkletNode(ctx,'pcm-capture',{numberOfInputs:1,numberOfOutputs:0,channelCount:1});
+    worklet.port.onmessage=event=>s.pushPcm?.(event.data);
+    s.source.connect(worklet);
+    s.worklet=worklet;
+    diagnostics.captureMode='worklet';
+  }catch{
+    if(s.closed || s!==capture || s.finishing)return;
+    s.useWorklet=false;
+    if(s.handsFree && s.analyser && s.analyser.fftSize<8192){
+      s.analyser.fftSize=8192;
+      s.samples=new Float32Array(8192);
+    }
+    diagnostics.captureMode='analyser';
+  }
 }
 function markPlayback(ended){
   const now=performance.now();

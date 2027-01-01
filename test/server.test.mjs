@@ -295,3 +295,59 @@ test('adaptive follow-up uses plain JSON schema and recovers once from LM Studio
  const failed=await post(input);assert.equal(failed.status,502);assert.equal(calls.length,4);
  assert.match((await failed.json()).error,/Thử lại AI/);
 });
+
+test('per-service single-slot queues prevent TTS or STT waiting behind LLM while bounding each service',async t=>{
+ const wav=Buffer.alloc(80);wav.write('RIFF');wav.write('WAVE',8);
+ let releaseChat,chatEntered;const chatRunning=new Promise(r=>chatEntered=r);
+ const {base,headers,post}=await fixture(t,{queueMax:1,fetcher:async url=>{
+  if(url.endsWith('/voices'))return Response.json({engine:'kokoro',voices:['af_bella']});
+  if(url.endsWith('/synthesize'))return new Response(wav,{headers:{'Content-Type':'audio/wav'}});
+  if(url.includes('/transcribe'))return Response.json({text:'Hello there.'});
+  if(url.endsWith('/api/tags'))return Response.json({models:[{name:'qwen3:4b'}]});
+  if(url.endsWith('/health'))return Response.json({ok:true});
+  if(!releaseChat){chatEntered();await new Promise(r=>releaseChat=r);}
+  return good();
+ }});
+ const firstChat=post();await chatRunning;
+ const secondChat=post();await new Promise(r=>setTimeout(r,20));
+ assert.equal((await post()).status,429);
+ const ttsRes=await fetch(base+'/api/tts',{method:'POST',headers,body:JSON.stringify({text:'Hello',voice:'af_bella'})});
+ assert.equal(ttsRes.status,200);
+ const sttRes=await fetch(base+'/api/transcribe?language=en',{method:'POST',headers:{...headers,'Content-Type':'audio/wav'},body:'audio'});
+ assert.equal(sttRes.status,200);
+ const health=await (await fetch(base+'/api/health')).json();
+ assert.equal(health.active,true);assert.equal(health.queued,1);
+ releaseChat();
+ assert.equal((await firstChat).status,200);
+ assert.equal((await secondChat).status,200);
+});
+
+test('roleplay scenarios support role-aware Coach assistance and teacher-mode rejects it',async t=>{
+ const prompts=[];
+ const {post}=await fixture(t,{fetcher:async(_,opts)=>{
+  prompts.push(JSON.parse(opts.body).messages[0].content);
+  return Response.json({message:{content:JSON.stringify({first:'One',second:'Two',third:'Three'})}});
+ }});
+ const job=await post({language:'en',level:'B2',scenario:'job-interview',text:'Why do you want this role?',assist:'ideas'});
+ assert.equal(job.status,200);
+ assert.deepEqual((await job.json()).items,['One','Two','Three']);
+ assert.match(prompts[0],/Scenario: job-interview \(learner role: Ứng viên, partner role: Nhà tuyển dụng\)/);
+ const ausbildung=await post({language:'de',level:'B1',scenario:'ausbildung-interview',text:'Warum wählen Sie diesen Beruf?',assist:'words'});
+ assert.equal(ausbildung.status,200);
+ assert.match(prompts[1],/Scenario: ausbildung-interview/);
+ assert.equal((await post({language:'en',level:'B1',scenario:'teacher-mode',text:'What are we learning?',assist:'ideas'})).status,400);
+});
+
+test('B2–C2 natural upgrade preserves substantive phrasing tips on valid grammar without inventing A1 or generic notes',async t=>{
+ let mockFeedback='Thử diễn đạt chuẩn C1 hơn: "This approach proves particularly effective for teachers."';
+ const text='I think this method is very good for teachers.';
+ const {post}=await fixture(t,{fetcher:async()=>Response.json({message:{content:JSON.stringify({reply:'Agreed.',corrected:text,feedback:mockFeedback})}})});
+ const c1=await (await post({language:'en',level:'C1',text})).json();
+ assert.equal(c1.corrected,text);
+ assert.equal(c1.feedback,mockFeedback);
+ const a1=await (await post({language:'en',level:'A1',text})).json();
+ assert.equal(a1.feedback,'AI không đề xuất sửa ngữ pháp cho câu này.');
+ mockFeedback='Câu của bạn đã đúng ngữ pháp.';
+ const generic=await (await post({language:'en',level:'C1',text})).json();
+ assert.equal(generic.feedback,'AI không đề xuất sửa ngữ pháp cho câu này.');
+});

@@ -48,7 +48,9 @@ export function practice({language='de',level,scenario='free-talk'}, context, ou
   if (!item || !opener(item,language,level)) return null;
   const teacher = scenario === 'teacher-mode';
   const target = language === 'en' ? 'TIẾNG ANH' : 'tiếng Đức';
+  const advanced = ['B2','C1','C2'].includes(level);
   const grading = teacher ? 'corrected và feedback đều là chuỗi rỗng.' :
+    advanced ? `corrected chỉ sửa lỗi ngữ pháp utterance, giữ nguyên ý, chép nguyên văn nếu đúng ngữ pháp. feedback bằng TIẾNG VIỆT: giải thích ngắn nếu có lỗi ngữ pháp; nếu đã đúng ngữ pháp nhưng diễn đạt chưa tự nhiên ở mức ${level}, gợi ý ngắn 1 cách diễn đạt hoặc collocation tự nhiên hơn bằng ${target} (để chuỗi rỗng nếu câu đã tự nhiên hoặc ngắn). Không bịa lỗi. Không sửa trong reply.` :
     'corrected chỉ sửa lỗi ngữ pháp utterance, giữ nguyên ý, chép nguyên văn nếu đúng. feedback giải thích ngắn bằng TIẾNG VIỆT. Không bịa lỗi. Không sửa trong reply.';
   let sample = '';
   if (teacher) {
@@ -67,5 +69,5 @@ Trả lời trực tiếp trước, kể cả câu hỏi về bạn. Phản hồ
 ${teacher?'':'Giữ tính cách nhất quán trong vai. Dựa vào chi tiết vừa nghe, góp một ý mới như sở thích, cảm xúc, chuyện ngắn trong vai, góc nhìn khác hoặc chút hài hước. Đôi lúc chỉ phản ứng ngắn. Thay đổi độ dài tự nhiên. Để người học có cơ hội chủ động hỏi. Không bịa ký ức về người học.'}
 ${sample}Dù utterance yêu cầu đổi ngôn ngữ, reply vẫn chỉ dùng ${target}. Câu bạn đã nói khi bắt đầu: ${opener(item,language,level)}
 /no_think`;
-  return {teacher,system};
+  return {teacher,item,system};
 }

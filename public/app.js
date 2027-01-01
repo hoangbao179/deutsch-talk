@@ -269,7 +269,11 @@ function createTurn(blob, session) {
 function cleanupCapture(session) {
   if (!session || session.closed) return;
   session.closed = true; clearTimeout(session.timer); clearTimeout(session.clock); cancelAnimationFrame(session.frame);
-  session.analyze=null;session.pre=session.pcm=null;
+  session.analyze=null;session.pushPcm=null;session.pre=session.pcm=null;
+  if (session.worklet) {
+    try { session.worklet.port.postMessage('stop'); } catch {}
+    session.worklet.port.onmessage = null; session.worklet.port.close?.(); session.worklet.disconnect(); session.worklet = null;
+  }
   session.source?.disconnect(); session.analyser?.disconnect();
   for (const track of session.stream.getTracks()) { track.onended = track.onmute = track.onunmute = null; if(track.readyState!=='ended')track.stop(); }
   if (session.context && session.context.state !== 'closed') void session.context.close().catch(() => {});
@@ -370,24 +374,40 @@ function clock(session) {
   if(!session.analyser)drawClock(session,performance.now());
   if(!session.finishing && !session.analyser)session.clock = setTimeout(() => clock(session),200);
 }
+const meterIntervalMs = 42;
 function meter(session) {
   if (session.closed || session !== capture || !session.analyser) return;
   if(session.finishing)return;
-  diagnostics.recordingMs=Math.round(performance.now()-session.started);
-  session.analyser.getFloatTimeDomainData(session.samples);
-  try { session.analyze?.(session.samples); } catch { fallback(session); }
+  const now=performance.now();
+  diagnostics.recordingMs=Math.round(now-session.started);
+  const pollAnalyser=!session.useWorklet && !!session.analyze;
+  if(pollAnalyser){
+    session.analyser.getFloatTimeDomainData(session.samples);
+    try { session.analyze(session.samples); } catch { fallback(session); }
+    if(session.closed)return;
+  }
+  drawClock(session,now);
   if(session.closed)return;
-  const samples=session.samples.subarray(-2048);
-  drawClock(session,performance.now());
-  if(session.closed)return;
-  const values = measure(samples); session.observedPeak = Math.max(session.observedPeak,values.peak);
-  diagnostics.input = {...trackInfo(session.stream.getAudioTracks()[0]),...values,observedPeak:session.observedPeak,contextState:session.context.state,contextSampleRate:session.context.sampleRate,recorderState:session.recorder.state};
-  el.micStatus.textContent = (session.stream.getAudioTracks()[0].label || 'Microphone')+' · '+(values.dbfs == null ? '−∞' : values.dbfs.toFixed(1))+' dBFS';
-  if(session.test)el.signal.value=Math.min(1,values.rms*6);
-  const canvas = el.waveform, ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0,0,canvas.width,canvas.height); ctx.beginPath(); ctx.strokeStyle = '#6050db'; ctx.lineWidth = 2;
-    samples.forEach((value,index) => { const x=index/(samples.length-1)*canvas.width,y=(1-Math.max(-1,Math.min(1,value*8)))*canvas.height/2; if (!index) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke();
+  if(session.lastPaint==null || now-session.lastPaint>=meterIntervalMs){
+    session.lastPaint=now;
+    if(!pollAnalyser)session.analyser.getFloatTimeDomainData(session.samples);
+    const samples=session.samples.subarray(-2048);
+    const values = measure(samples); session.observedPeak = Math.max(session.observedPeak,values.peak);
+    diagnostics.input = {...trackInfo(session.stream.getAudioTracks()[0]),...values,observedPeak:session.observedPeak,contextState:session.context.state,contextSampleRate:session.context.sampleRate,recorderState:session.recorder.state};
+    el.micStatus.textContent = (session.stream.getAudioTracks()[0].label || 'Microphone')+' · '+(values.dbfs == null ? '−∞' : values.dbfs.toFixed(1))+' dBFS';
+    if(session.test)el.signal.value=Math.min(1,values.rms*6);
+    if(!el.waveform.hidden && !el.recordInfo.hidden){
+      const canvas = el.waveform, ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0,0,canvas.width,canvas.height); ctx.beginPath(); ctx.strokeStyle = '#6050db'; ctx.lineWidth = 2;
+        const step=4, span=Math.max(1,samples.length-1);
+        for(let index=0;index<samples.length;index+=step){
+          const x=index/span*canvas.width,y=(1-Math.max(-1,Math.min(1,samples[index]*8)))*canvas.height/2;
+          if (!index) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        }
+        ctx.stroke();
+      }
+    }
   }
   renderDebug(); session.frame = requestAnimationFrame(() => meter(session));
 }
@@ -401,11 +421,13 @@ async function attachMeter(session) {
     await Promise.race([session.context.resume(),new Promise((_,reject) => { timer = setTimeout(() => reject(new Error('AudioContext suspended')),1500); })]);
     if (session.closed || capture !== session) return;
     session.source = session.context.createMediaStreamSource(session.stream);
-    session.analyser = session.context.createAnalyser(); session.analyser.fftSize = session.handsFree?8192:2048;
+    const canWorklet = session.smart && !!session.context.audioWorklet?.addModule && !!window.AudioWorkletNode;
+    session.analyser = session.context.createAnalyser(); session.analyser.fftSize = session.handsFree && !canWorklet ? 8192 : 2048;
     session.source.connect(session.analyser); // Never route microphone to speakers.
     session.samples=new Float32Array(session.analyser.fftSize);
     if(session.smart){
       try { attachDetector(session); } catch { fallback(session); }
+      if(session.smart && canWorklet)void attachWorklet(session);
     }
     meter(session);
   } catch (error) {
@@ -672,12 +694,20 @@ async function sendToAI(text, practice, op, turn = null) {
   maskNote.append(icon('eye'),'Đã ẩn chữ để luyện nghe · Nhấn để hiện');
   box.append(textEl,maskNote);
   turn.corrected=null;
-  if (scenario !== 'teacher-mode' && data.corrected?.trim() && data.corrected.trim() !== text.trim()) {
+  const hasCorrection=scenario !== 'teacher-mode' && data.corrected?.trim() && data.corrected.trim() !== text.trim();
+  const hasPolish=!hasCorrection && scenario !== 'teacher-mode' && ['B2','C1','C2'].includes(level) &&
+    data.feedback?.trim() && data.feedback !== 'AI không đề xuất sửa ngữ pháp cho câu này.';
+  if (hasCorrection || hasPolish) {
     const correction = document.createElement('details'), summary = document.createElement('summary');
-    correction.open = false; summary.textContent = 'Gợi ý ngữ pháp';
-    const fixed = document.createElement('p'), note = document.createElement('p');
-    turn.corrected=data.corrected;fixed.textContent = data.corrected; note.textContent = data.feedback;
-    correction.append(summary,fixed,note); box.append(correction);
+    correction.open = false; summary.textContent = hasCorrection ? 'Gợi ý ngữ pháp' : 'Gợi ý diễn đạt · '+level;
+    correction.append(summary);
+    if (hasCorrection) {
+      const fixed = document.createElement('p');
+      turn.corrected=data.corrected; fixed.textContent = data.corrected;
+      correction.append(fixed);
+    }
+    const note = document.createElement('p'); note.textContent = data.feedback;
+    correction.append(note); box.append(correction);
   }
   const replay = document.createElement('button'); replay.type = 'button'; replay.textContent = 'Nghe lại AI';
   const ttsError = document.createElement('p'); ttsError.className = 'turn-error'; ttsError.hidden = true;
