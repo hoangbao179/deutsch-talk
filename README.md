@@ -8,7 +8,7 @@
 
 Ứng dụng luyện hội thoại tiếng Đức hoặc tiếng Anh theo lượt: microphone → faster-whisper Small CPU INT8 → Qwen3 qua Ollama hoặc LM Studio → Kokoro CPU hoặc SpeechSynthesis theo ngôn ngữ đã chọn. Frontend HTML/CSS/JavaScript, backend Node.js, không database và không cần npm install.
 
-Giáo viên có thể giao bài cho AI đóng vai học sinh. Học viên có thể luyện nói theo tình huống, xem gợi ý ngữ pháp tiếng Việt và tập phỏng vấn du học nghề Đức.
+Người dùng tự rèn luyện và nâng cao ngoại ngữ qua trò chuyện tự do hoặc các tình huống giao tiếp thực tế (A1–C2 với English, A1–B2 với Deutsch), xem gợi ý sửa ngữ pháp và diễn đạt tự nhiên bằng tiếng Việt, tra nhanh từ vựng/ý tưởng theo ngữ cảnh, luyện phỏng vấn du học nghề Đức và tải phiếu ôn tập phiên từ RAM.
 
 ## Chạy trên Windows
 
@@ -68,7 +68,7 @@ Máy triển khai V2.2.6 dùng `AI_PROFILE=BALANCED` trong `.env` local. Biến 
 
 BALANCED cần LM Studio với CLI `lms` và runtime CUDA cho GGUF. Setup kiểm tra `lms ls --json` trước khi tải đúng `lmstudio-community/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf`. Launcher gọi `lms server start --bind 127.0.0.1` nếu API chưa chạy. Không bật chia sẻ mạng. Server nạp phiên có tên riêng, một luồng sinh, tự nạp lại khi có câu hỏi sau TTL. `npm start` chỉ chạy web với provider đã chuẩn bị thủ công, không quản lý phiên LM Studio.
 
-**Tạm nghỉ để chơi game** — chạy `npm run ai:release`. Tab và bản thu trong RAM được giữ. Lượt tiếp theo có thể chậm do nạp lại model. Lệnh chỉ nhả alias LM Studio của dự án hoặc model trên Ollama do launcher này khởi động và đối chiếu PID. Khi dùng daemon Ollama có sẵn, hãy để TTL xử lý. Không dùng lệnh unload tất cả. LM Studio và API dùng chung có thể tiếp tục chạy.
+**Tạm nghỉ để chơi game hoặc làm việc nặng** — chạy `npm run ai:release`. Tab và bản thu trong RAM được giữ. Lượt tiếp theo có thể chậm hơn một chút do nạp lại model. Lệnh giải phóng worker chấm phát âm, model Whisper trong `stt.py`, cùng alias LM Studio hoặc model trên Ollama do launcher này khởi động (đối chiếu PID). Khi dùng daemon Ollama có sẵn, hãy để TTL xử lý. Không dùng lệnh unload tất cả. LM Studio và API dùng chung có thể tiếp tục chạy. Các worker Python nền (`stt`, `tts`, `pronunciation`) chạy ở mức ưu tiên `BelowNormal` để nhường CPU cho tác vụ chính.
 
 ### Giọng đọc
 
@@ -97,7 +97,6 @@ Mở thanh bên, chọn Deutsch hoặc English, trình độ A1–B2 cho Deutsch
 | `shopping` | Mua sắm | Người bán hàng |
 | `travel` | Du lịch | Hướng dẫn viên |
 | `job-interview` | Phỏng vấn xin việc | Nhà tuyển dụng |
-| `teacher-mode` | Thực hành giảng dạy | Học sinh, không chấm lời giáo viên |
 | `ausbildung-interview` | Phỏng vấn Ausbildung, chỉ có trong Deutsch | Nhà tuyển dụng Đức |
 
 Đổi ngôn ngữ, trình độ hoặc tình huống bắt đầu ngữ cảnh mới, kể cả khi quay lại lựa chọn cũ. Các bản thu và phản hồi trước vẫn nghe lại được. Thử lại dùng cấu hình và lịch sử ở đầu lượt gốc. Nếu đã sang lượt hoặc ngữ cảnh khác, kết quả thử lại được ghi nhãn riêng và không nhập vào lịch sử hiện tại. Khi đang thu, xử lý hoặc đọc, hãy nhấn nút dừng trước khi đổi bài. **Xóa hội thoại và các bản thu** giải phóng Blob URL và đưa bạn về câu mở đầu.
@@ -112,7 +111,7 @@ Trình duyệt lưu ngôn ngữ, trình độ, tình huống, giọng theo ngôn
 {"language":"en","level":"B1","scenario":"restaurant","text":"I would like a cup of coffee.","history":[]}
 ```
 
-Mặc định `de` và `free-talk` nếu bỏ qua hai trường tương ứng. Client chỉ gửi các cặp `{user, ai}` thuộc bài hiện tại. Server không lưu phiên. `public/catalog.js` chứa dữ liệu hiển thị chung. `prompts.mjs` chọn câu mở đầu, vai và hướng dẫn CEFR ở server. Teacher Mode trả về chuỗi rỗng cho `corrected` và `feedback`. STT vẫn gửi audio thô đến `POST /api/transcribe?language=en` hoặc `?language=de`.
+Mặc định `de` và `free-talk` nếu bỏ qua hai trường tương ứng. Client chỉ gửi các cặp `{user, ai}` thuộc bài hiện tại. Server không lưu phiên. `public/catalog.js` chứa dữ liệu hiển thị chung. `prompts.mjs` chọn câu mở đầu, vai và hướng dẫn CEFR ở server. Ở trình độ B2–C2, khi câu đã đúng ngữ pháp, `feedback` có thể gợi ý ngắn một cách diễn đạt hoặc collocation tự nhiên hơn. STT, LLM và TTS dùng hàng đợi đơn luồng độc lập để không chặn chéo nhau. STT vẫn gửi audio thô đến `POST /api/transcribe?language=en` hoặc `?language=de`.
 
 **Developer Settings** hiển thị số đo khi có dữ liệu. Client tính từ lúc gửi đến khi đọc xong JSON. Server tính từ lúc ra khỏi hàng đợi, gồm cả nhận dữ liệu và gọi dịch vụ. Queue được đo riêng. Inference của STT đo thời gian transcribe sau giải mã, LLM dùng thời gian sinh token của Ollama ở lần cuối. Dừng thu → TTS chỉ xuất hiện khi phát tự động báo `onstart` hoặc `playing`, không tính nghe lại.
 
@@ -160,11 +159,13 @@ Không gửi từng MediaRecorder chunk cho Whisper. Mỗi bản thu/Blob URL đ
 | OLLAMA_MODEL | qwen3:4b |
 | OLLAMA_URL | http://127.0.0.1:11434, bắt buộc loopback HTTP |
 | STT_URL | http://127.0.0.1:8001, bắt buộc loopback HTTP |
-| WHISPER_MODEL | small hoặc base; CPU/int8, 4 thread, beam 1, VAD tắt mặc định, language de/en theo lựa chọn hội thoại |
+| WHISPER_MODEL | `small`, `base`, `medium` (CPU INT8) hoặc `turbo` (CUDA INT8/FP16, tự lùi về Small CPU nếu thiếu GPU); beam 1, VAD tắt mặc định, language de/en theo lựa chọn hội thoại |
+| STT_CPU_THREADS | 2, số luồng CPU tối đa khi Whisper chạy trên CPU |
+| STT_IDLE_TTL_SECONDS | 180 (hoặc theo `AI_IDLE_TTL_SECONDS`), tự giải phóng Whisper khỏi RAM/VRAM khi rảnh; `0` để giữ cố định |
 | AI_TIMEOUT_MS | 60000, gồm thời gian chờ queue + nhận body + upstream |
 | AI_MAX_CONTEXT | 2048, cấu hình Ollama num_ctx, lịch sử tối đa 30 cặp hỏi đáp trong ngân sách context |
 | AI_MAX_OUTPUT_TOKENS | 256 |
-| AI_QUEUE_MAX | 10 request chờ, một tác vụ AI đang chạy |
+| AI_QUEUE_MAX | 10 request chờ cho mỗi dịch vụ (STT, LLM, TTS), tối đa một tác vụ đang chạy mỗi dịch vụ |
 | AI_RATE_LIMIT | 30 POST/phút trên toàn ứng dụng, gồm cả STT và chat |
 
 Không thêm AI_PARALLEL hoặc WHISPER_DEVICE/COMPUTE_TYPE vì prototype cố định một tác vụ AI và Whisper CPU INT8. URL upstream có thể đổi trong Node; script Windows khởi động Whisper/Ollama ở port mặc định 8001/11434. Đổi endpoint trong cấu hình nghĩa là phải tự vận hành service loopback tương ứng. Health xác nhận kết nối và model hiện diện; không chứng nhận chất lượng câu trả lời hoặc microphone.
@@ -176,7 +177,7 @@ Trên Windows, chạy `npm run health` sau khi khởi động rồi thử các b
 - Thu và nghe lại ở `/mic-test`, sau đó thử hai lượt riêng trên trang chính, kiểm tra waveform và player từng lượt.
 - Đổi Deutsch sang English, chọn Nhà hàng B1, nhập “I would likes a coffee.”, mở/đóng gợi ý và nghe lại AI.
 - Thử nhận diện lại bản thu Đức cũ. Kiểm tra lượt Anh tiếp theo vẫn theo vai phục vụ.
-- Chọn Thực hành giảng dạy, giao bài, kiểm tra AI trả lời như học sinh. Đổi sang Deutsch và thử Phỏng vấn Ausbildung B2.
+- Chọn Phỏng vấn xin việc C1, thử Gợi ý trả lời / Từ vựng, kiểm tra Phiếu ôn tập phiên (.md). Đổi sang Deutsch và thử Phỏng vấn Ausbildung B2.
 - Hủy khi chờ AI, kiểm tra bản thu, rồi xóa hội thoại. Đổi giọng, tốc độ, tự phát, tải lại trang và kiểm tra tùy chọn còn lưu.
 - Chạy các nhóm integration và audio cách nhau ít nhất một phút nếu tổng số POST vượt giới hạn cấu hình.
 

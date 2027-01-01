@@ -287,7 +287,7 @@ function initExperience(){
 function smart(){return !!vadModule && (hands==='active'||(prefs.voiceMode==='smart' && prefs.delay>0));}
 function experienceControls(locked){
   const busy=locked || state==='SPEAKING' || !!draft;
-  el.coach.hidden=prefs.scenario==='teacher-mode' || !!draft || !!capture || opening || hands==='active';
+  el.coach.hidden=!!draft || !!capture || opening || hands==='active';
   el.switchTopic.hidden=prefs.scenario!=='free-talk';
   for(const button of [el.ideas,el.words,el.switchTopic])button.disabled=busy;
   for(const key of ['learning','easier','harder','setupAgain','testMic','voiceMode','delay','sensitivity','waitSeconds','duration','review','sample','newChat'])

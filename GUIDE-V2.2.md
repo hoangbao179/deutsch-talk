@@ -73,9 +73,15 @@ Ngay dưới bản ghi vừa được trả lời, chọn **Sửa câu** để s
 
 Trong Cài đặt → Cài đặt nâng cao, bật **Xem lại trước khi gửi** nếu muốn kiểm tra mọi bản ghi. Độ nhạy Tự động dùng mức giọng vừa nhận trên cùng mic trong 90 giây để giảm kích hoạt bởi tiếng nói nhỏ ở xa. Lượt đầu chưa có mức tham chiếu. Nếu có nhiều người nói gần nhau, thử Chống ồn. Nếu đổi người nói và giọng mới nhỏ hơn nhiều, thử Cao hoặc mở hội thoại mới.
 
-## V2.4 · Khi bí ý tưởng
+## V2.4 · Hỗ trợ hội thoại, phiếu ôn tập và tối ưu chạy nền
 
-Trong Trò chuyện tự do, chọn **Gợi ý trả lời** để xem ba cách nói hoặc **Từ vựng** để xem cụm từ kèm nghĩa tiếng Việt. Mỗi lần nhấn dùng một yêu cầu AI cục bộ. Chỉ câu bạn thực sự gửi mới được tính vào lịch sử và trình độ. **Đổi chủ đề** luân phiên qua tám tình huống tiếng Anh hoặc Đức trên máy. Trả lời bằng giọng nói hoặc chữ, hoặc đóng bảng để bỏ chủ đề chưa dùng. Tạm dừng chế độ rảnh tay để mở các công cụ này.
+Trong cả **Trò chuyện tự do** lẫn **các tình huống nhập vai** (Nhà hàng, Mua sắm, Du lịch, Phỏng vấn xin việc, Phỏng vấn Ausbildung...), chọn **Gợi ý trả lời** để xem ba cách phản hồi theo đúng vai của bạn hoặc **Từ vựng** để xem cụm từ kèm nghĩa tiếng Việt. Mỗi lần nhấn dùng một yêu cầu AI cục bộ. Chỉ câu bạn thực sự gửi mới được tính vào lịch sử và trình độ. Riêng **Đổi chủ đề** chỉ xuất hiện trong Trò chuyện tự do, luân phiên qua tám chủ đề tiếng Anh hoặc Đức trên máy. Tạm dừng chế độ rảnh tay để mở các công cụ này.
+
+Ở trình độ **B2–C2**, khi câu của bạn đã đúng ngữ pháp nhưng diễn đạt còn đơn giản, dưới phản hồi của AI có thể xuất hiện mục thu gọn **Gợi ý diễn đạt** với gợi ý từ vựng hoặc collocation tự nhiên hơn.
+
+Nhấn **Phiếu ôn tập phiên** ở thanh bên để xem tóm tắt toàn bộ lỗi ngữ pháp đã sửa, gợi ý diễn đạt B2–C2, từ vựng/mẫu câu đã tra và các từ phát âm cần nghe lại trong phiên hiện tại. Bạn có thể **Sao chép Markdown** hoặc **Tải phiếu (.md)** về máy. Toàn bộ dữ liệu này chỉ đọc tạm thời từ RAM và tự xóa khi hoàn tác, đổi tình huống, tạo hội thoại mới hoặc đóng trang.
+
+Luồng thu Smart Voice và rảnh tay ưu tiên lấy mẫu PCM trên audio thread riêng qua `AudioWorklet` (`pcm-worklet.js`, tự lùi về `AnalyserNode` khi trình duyệt không hỗ trợ) và giới hạn vẽ sóng âm `<canvas>` ở khoảng 24 FPS để giảm tải CPU/GPU khi mở mic. Dịch vụ Whisper tự giải phóng model khỏi bộ nhớ sau khoảng thời gian rảnh (`STT_IDLE_TTL_SECONDS`, mặc định 180 giây hoặc theo `AI_IDLE_TTL_SECONDS`) và tự nạp lại ở lượt nói kế tiếp.
 
 Với bản chạy từ nhánh này, đặt `WHISPER_MODEL=turbo` trong .env và khởi động lại STT để dùng CUDA INT8/FP16. Cần có thư viện CUDA tương thích. Nếu khởi tạo GPU báo lỗi, dịch vụ thử Small CPU. Xem model và thiết bị thực tế trong Developer Settings. Dùng `WHISPER_MODEL=small` để quay lại CPU.
 

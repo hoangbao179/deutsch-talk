@@ -150,13 +150,12 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
       if(!levelConfig)throw fail(400,'Ngôn ngữ hoặc khoảng trình độ không hợp lệ.');
       const session=practice({...input,level:levelConfig.currentLevel},context,output);
       if(!session || 'system' in input || 'prompt' in input || 'systemPrompt' in input)throw fail(400,'Ngôn ngữ, trình độ hoặc tình huống không hợp lệ.');
-      const {teacher}=session;
-      const adaptive=!teacher && levelConfig.levelMode!=='fixed';
+      const adaptive=levelConfig.levelMode!=='fixed';
       const format=adaptive ? {...schema,properties:{...schema.properties,difficulty:{type:'string',enum:['up','hold','down']}},
         required:[...schema.required,'difficulty']} : schema;
       const freeTalk=(input.scenario??'free-talk')==='free-talk';
       const aid=input.assist;
-      if(aid!==undefined && (teacher || !['ideas','words'].includes(aid)))throw fail(400,'Gợi ý không hợp lệ.');
+      if(aid!==undefined && !['ideas','words'].includes(aid))throw fail(400,'Gợi ý không hợp lệ.');
       if(input.topic!==undefined && (typeof input.topic!=='string'||input.topic.length>300))throw fail(400,'Chủ đề không hợp lệ.');
       const stuck=/\b(no idea|don.t know (what|how)|nothing to (say|talk)|keine ahnung|weiß nicht|weiss nicht)\b/i.test(input.text);
       const share=freeTalk && !stuck && Array.isArray(input.history) &&
@@ -210,11 +209,10 @@ export function createApp({config=configuration(),model=config.model,fetcher=fet
         if(attempt===1)throw fail(502,'AI trả dữ liệu không hợp lệ sau khi đã tự thử lại. Nhấn Thử lại AI.');
       }
       // An unchanged sentence must not be accompanied by an invented grammar correction.
-      const polish=!teacher && ['B2','C1','C2'].includes(levelConfig.currentLevel) &&
+      const polish=['B2','C1','C2'].includes(levelConfig.currentLevel) &&
         input.text.length<=450 && input.text.trim().split(/\s+/).length>=4;
       const unchanged=!out.corrected.trim() || out.corrected.trim()===input.text.trim();
-      if(teacher){out.corrected='';out.feedback='';}
-      else if(unchanged){
+      if(unchanged){
         const generic=/^(câu (của bạn )?(đã )?đúng|đúng ngữ pháp|không có lỗi|ai không đề xuất)/i.test(out.feedback.trim());
         if(!polish || !out.feedback.trim() || generic)
           out.feedback=out.corrected.trim()?'AI không đề xuất sửa ngữ pháp cho câu này.':'';

@@ -24,9 +24,6 @@
     ['job-interview','Phỏng vấn xin việc','Trình bày kỹ năng và kinh nghiệm.','Ứng viên','Nhà tuyển dụng',
       ['Guten Tag! Wie heißen Sie?', 'Wo arbeiten Sie jetzt?', 'Warum möchten Sie bei uns arbeiten?', 'Wie haben Sie einen Konflikt im Team gelöst?'],
       ['Hello! What’s your name?', 'Where do you work now?', 'Why would you like to join our team?', 'Could you describe how you resolved a conflict at work?']],
-    ['teacher-mode','Thực hành giảng dạy','Giao bài và hướng dẫn học sinh AI.','Giáo viên','Học sinh',
-      ['Hallo! Was lernen wir?', 'Was üben wir heute?', 'Können wir heute ein Gespräch üben?', 'Könnten Sie mir erklären, wie ich überzeugender argumentieren kann?'],
-      ['Hello! What are we learning?', 'What are we going to practice today?', 'Can we practice a conversation today?', 'Could you show me how to make my arguments more convincing?']],
     ['ausbildung-interview','Phỏng vấn Ausbildung','Chuẩn bị phỏng vấn du học nghề Đức.','Ứng viên','Nhà tuyển dụng',
       ['Welchen Beruf mögen Sie?', 'Wo möchten Sie Ihre Ausbildung machen?', 'Warum haben Sie diesen Ausbildungsberuf gewählt?', 'Wie wollen Sie die Anforderungen von Berufsschule und Betrieb miteinander vereinbaren?']]
   ].map(([id,name,description,user,ai,de,en]) => ({id,name,description,user,ai,de,en}));
@@ -37,16 +34,9 @@
     ['Would you prefer a tasting menu tailored to your preferences?', 'How adventurous would you like us to be with the wine pairings?'],
     ['How would you weigh durability against price?', 'Which compromises would you entertain for a more sustainable alternative?'],
     ['What kind of cultural immersion appeals to you?', 'How might we reconcile your itinerary with the needs of local communities?'],
-    ['How have you handled conflicting stakeholder priorities?', 'When have you challenged an established practice despite considerable resistance?'],
-    ['Could we practise subtle differences in register?', 'How can I convey reservations without sounding dismissive?']
+    ['How have you handled conflicting stakeholder priorities?', 'When have you challenged an established practice despite considerable resistance?']
   ];
   scenarios.forEach((s,i)=>s.en?.push(...advanced[i]));
-  const studentPersonas = [
-    ['cooperative','Học sinh hợp tác','Làm bài theo hướng dẫn, hỏi ngắn khi chưa rõ.'],
-    ['common-errors','Hay mắc lỗi điển hình','Tự nhiên mắc 1–2 lỗi ngữ pháp/dùng từ để giáo viên tập gợi mở sửa lỗi.'],
-    ['curious','Hay hỏi sâu sắc thái','Thường hỏi thêm vì sao hoặc so sánh cách diễn đạt để giáo viên giải thích.'],
-    ['hesitant','Rụt rè, cần gợi mở','Trả lời ngắn, thiếu tự tin, cần giáo viên chia nhỏ câu hỏi dẫn dắt.']
-  ].map(([id,name,description]) => ({id,name,description}));
-  globalThis.Lingua = {languages,levels,scenarios,studentPersonas,
+  globalThis.Lingua = {languages,levels,scenarios,
     opener: (scenario,language,level) => scenario[language][levels.indexOf(level)]};
 }

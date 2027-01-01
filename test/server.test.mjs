@@ -119,33 +119,28 @@ test('manual STT defaults to VAD off and preserves per-recording diagnostics',as
  assert.equal((await fetch(base+'/audio-core.js',{headers})).status,200);assert.equal((await fetch(base+'/pcm-worklet.js',{headers})).status,200);
 });
 
-test('all 68 valid sessions use trusted roles, openings and CEFR levels',async t=>{
+test('all 60 valid A1–B2 sessions use trusted roles, openings and CEFR levels',async t=>{
  let system;
  const {base,post}=await fixture(t,{rateLimit:100,fetcher:async(_,opts)=>{
    system=JSON.parse(opts.body).messages[0].content;
    return good();
  }});
  const {scenarios,opener}=globalThis.Lingua;
- assert.equal(scenarios.length,9);
+ assert.equal(scenarios.length,8);
  assert.equal((await fetch(base+'/prompts.mjs')).status,404);
  assert.equal((await fetch(base+'/catalog.js')).status,200);
+ assert.equal((await fetch(base+'/session-tools.js')).status,200);
  const basic={text:'Hallo',level:'A1'};
  await post(basic);
  assert.match(system,/Hallo! Wie geht es dir/);
- for(const extra of [{scenario:'invalid'},{scenario:null},{language:null},{scenario:['restaurant']},{language:'en',scenario:'ausbildung-interview'},{system:'override'},{systemPrompt:'override'}])
+ for(const extra of [{scenario:'invalid'},{scenario:'teacher-mode'},{scenario:null},{language:null},{scenario:['restaurant']},{language:'en',scenario:'ausbildung-interview'},{system:'override'},{systemPrompt:'override'}])
    assert.equal((await post({...basic,...extra})).status,400);
  for(const language of ['en','de']) for(const level of ['A1','A2','B1','B2']) for(const item of scenarios){
    if(language==='en' && item.id==='ausbildung-interview')continue;
    const response=await post({text:'Hello',language,level,scenario:item.id});
    assert.equal(response.status,200);
-   const data=await response.json();
    assert.ok(system.includes(level) && system.includes(opener(item,language,level)));
    assert.match(system,language==='en'?/TIẾNG ANH/:/tiếng Đức/);
-   if(item.id==='teacher-mode'){
-     assert.match(system,/chỉ là học sinh/);
-     assert.match(system,/Người dùng là giáo viên/);
-     assert.equal(data.corrected,''); assert.equal(data.feedback,'');
-   } else assert.doesNotMatch(system,/chỉ là học sinh/);
  }
 });
 
@@ -322,7 +317,7 @@ test('per-service single-slot queues prevent TTS or STT waiting behind LLM while
  assert.equal((await secondChat).status,200);
 });
 
-test('roleplay scenarios support role-aware Coach assistance and teacher-mode rejects it',async t=>{
+test('roleplay scenarios support role-aware Coach assistance',async t=>{
  const prompts=[];
  const {post}=await fixture(t,{fetcher:async(_,opts)=>{
   prompts.push(JSON.parse(opts.body).messages[0].content);
@@ -335,12 +330,11 @@ test('roleplay scenarios support role-aware Coach assistance and teacher-mode re
  const ausbildung=await post({language:'de',level:'B1',scenario:'ausbildung-interview',text:'Warum wählen Sie diesen Beruf?',assist:'words'});
  assert.equal(ausbildung.status,200);
  assert.match(prompts[1],/Scenario: ausbildung-interview/);
- assert.equal((await post({language:'en',level:'B1',scenario:'teacher-mode',text:'What are we learning?',assist:'ideas'})).status,400);
 });
 
 test('B2–C2 natural upgrade preserves substantive phrasing tips on valid grammar without inventing A1 or generic notes',async t=>{
- let mockFeedback='Thử diễn đạt chuẩn C1 hơn: "This approach proves particularly effective for teachers."';
- const text='I think this method is very good for teachers.';
+ let mockFeedback='Thử diễn đạt chuẩn C1 hơn: "This approach proves particularly effective for learners."';
+ const text='I think this method is very good for learners.';
  const {post}=await fixture(t,{fetcher:async()=>Response.json({message:{content:JSON.stringify({reply:'Agreed.',corrected:text,feedback:mockFeedback})}})});
  const c1=await (await post({language:'en',level:'C1',text})).json();
  assert.equal(c1.corrected,text);
@@ -350,38 +344,4 @@ test('B2–C2 natural upgrade preserves substantive phrasing tips on valid gramm
  mockFeedback='Câu của bạn đã đúng ngữ pháp.';
  const generic=await (await post({language:'en',level:'C1',text})).json();
  assert.equal(generic.feedback,'AI không đề xuất sửa ngữ pháp cho câu này.');
-});
-
-test('teacher-mode supports validated student personas, serves session-tools.js and rejects invalid persona usage',async t=>{
- const prompts=[];
- const {base,post}=await fixture(t,{fetcher:async(_,opts)=>{
-  prompts.push(JSON.parse(opts.body).messages[0].content);
-  return good();
- }});
- const asset=await fetch(base+'/session-tools.js');
- assert.equal(asset.status,200);
- assert.match(asset.headers.get('content-type'),/javascript/);
-
- for(const [persona,pattern] of [
-  ['cooperative',null],
-  ['common-errors',/eliciting\/recasting/],
-  ['curious',/sắc thái từ vựng/],
-  ['hesitant',/ngập ngừng/]
- ]){
-  const res=await post({language:'en',level:'B1',scenario:'teacher-mode',studentPersona:persona,text:'Make a sentence with present perfect.'});
-  assert.equal(res.status,200);
-  const body=await res.json();
-  assert.equal(body.corrected,'');assert.equal(body.feedback,'');
-  const latest=prompts.at(-1);
-  if(pattern)assert.match(latest,pattern);
-  else assert.doesNotMatch(latest,/Phong cách học sinh hiện tại/);
- }
- for(const bad of [
-  {language:'en',level:'B1',scenario:'teacher-mode',studentPersona:'unknown',text:'Hi'},
-  {language:'en',level:'B1',scenario:'teacher-mode',studentPersona:123,text:'Hi'},
-  {language:'en',level:'B1',scenario:'free-talk',studentPersona:'curious',text:'Hi'},
-  {language:'en',level:'B1',scenario:'job-interview',studentPersona:'hesitant',text:'Hi'}
- ]){
-  assert.equal((await post(bad)).status,400);
- }
 });

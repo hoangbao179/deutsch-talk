@@ -55,8 +55,7 @@ function showRate() {
 }
 let history = [], greeting, nearVoice;
 function snapshot() {
-  const extra = prefs.scenario === 'teacher-mode' && typeof currentPersona === 'function' ? {studentPersona:currentPersona()} : {};
-  return {language:prefs.language,level:plan.currentLevel,scenario:prefs.scenario,topic:topicPrompt,history,conversationId:sessionId,...plan,...extra};
+  return {language:prefs.language,level:plan.currentLevel,scenario:prefs.scenario,topic:topicPrompt,history,conversationId:sessionId,...plan};
 }
 function scrollEnd() { el.feed.scrollTop = el.feed.scrollHeight; }
 function begin() {
@@ -71,7 +70,7 @@ function begin() {
 
   el.transcript.placeholder = language === 'en' ? 'I am learning English…' : 'Ich lerne Deutsch…';
   el.scenarios.replaceChildren();
-  for (const s of scenarios.filter(s => s[language]).sort((a,b)=>Number(a.id==='teacher-mode')-Number(b.id==='teacher-mode'))) {
+  for (const s of scenarios.filter(s => s[language])) {
     const button = document.createElement('button');
     button.className = 'choice '+s.id;
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -683,8 +682,8 @@ async function sendToAI(text, practice, op, turn = null) {
   closeCoach();
   setState('THINKING','AI đang suy nghĩ…');
   const started=performance.now();
-  const {levelMode,minLevel,maxLevel,currentLevel,studentPersona}=practice;
-  const data = await request('/api/chat',JSON.stringify({language,level,scenario,text,topic:practice.topic,history:practice.history,levelMode,minLevel,maxLevel,currentLevel,studentPersona}),'application/json',op,turn);
+  const {levelMode,minLevel,maxLevel,currentLevel}=practice;
+  const data = await request('/api/chat',JSON.stringify({language,level,scenario,text,topic:practice.topic,history:practice.history,levelMode,minLevel,maxLevel,currentLevel}),'application/json',op,turn);
   if (op !== operation || turn.deleted) return;
   const current = history === practice.history;
   const label = current ? 'Lingua Talk' : 'Thử lại · '+scenarios.find(s => s.id === scenario).name+' · '+languages[language]+' '+level;
@@ -697,8 +696,8 @@ async function sendToAI(text, practice, op, turn = null) {
   maskNote.append(icon('eye'),'Đã ẩn chữ để luyện nghe · Nhấn để hiện');
   box.append(textEl,maskNote);
   turn.corrected=null;turn.feedbackNote='';turn.hasPolish=false;
-  const hasCorrection=scenario !== 'teacher-mode' && data.corrected?.trim() && data.corrected.trim() !== text.trim();
-  const hasPolish=!hasCorrection && scenario !== 'teacher-mode' && ['B2','C1','C2'].includes(level) &&
+  const hasCorrection=!!(data.corrected?.trim() && data.corrected.trim() !== text.trim());
+  const hasPolish=!hasCorrection && ['B2','C1','C2'].includes(level) &&
     data.feedback?.trim() && data.feedback !== 'AI không đề xuất sửa ngữ pháp cho câu này.';
   if (hasCorrection || hasPolish) {
     turn.feedbackNote=data.feedback.trim();

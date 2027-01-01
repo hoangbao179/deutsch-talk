@@ -1,12 +1,12 @@
 # Lingua Talk
 
-AI hội thoại local cho giáo viên tiếng Anh tự nâng cao trình độ và người học ngoại ngữ. Ưu tiên English, duy trì Deutsch. UI tiếng Việt, responsive desktop và mobile.
+AI hội thoại local để người dùng tự luyện giao tiếp và nâng cao trình độ ngoại ngữ (từ người mới học đến giáo viên tiếng Anh tự trau dồi năng lực sử dụng ngôn ngữ, không đóng vai học sinh để tập giảng dạy). Ưu tiên English, duy trì Deutsch. UI tiếng Việt, responsive desktop và mobile.
 
 ## Kiến trúc
-- Gateway Node.js trong `server.mjs` phục vụ file theo allowlist, kiểm soát upload, timeout và hàng đợi. `providers.mjs` chọn Ollama hoặc LM Studio. `prompts.mjs` tạo yêu cầu hội thoại.
-- `stt.py` chạy Whisper, `tts.py` chạy Kokoro ONNX. `pronunciation.mjs` nối tới service CPU tùy chọn trong `pronunciation/` có worker riêng và chỉ dùng local.
+- Gateway Node.js trong `server.mjs` phục vụ file theo allowlist, kiểm soát upload, timeout và hàng đợi đơn luồng riêng cho từng dịch vụ (STT, LLM, TTS). `providers.mjs` chọn Ollama hoặc LM Studio. `prompts.mjs` tạo yêu cầu hội thoại.
+- `stt.py` chạy Whisper (tự giải phóng khỏi bộ nhớ khi rảnh theo TTL), `tts.py` chạy Kokoro ONNX. `pronunciation.mjs` nối tới service CPU tùy chọn trong `pronunciation/` có worker riêng và chỉ dùng local.
 - Vanilla JS tải theo thứ tự trong `public/index.html`. `catalog.js` chứa tình huống, `conversation.js` chứa quy tắc học và kết thúc lượt. `experience.js` quản lý thiết lập, VAD WebAssembly, review, undo và rảnh tay.
-- `audio-core.js` xử lý PCM/WAV, `pcm-worklet.js` lấy mẫu, `mic-check.js` phục vụ trang kiểm tra mic. `app.js` điều phối lượt, ghi âm và TTS. `player.js` quản lý phát, cache mẫu, đối chiếu và menu. `voice-library.js` chọn giọng, `pronunciation.js` quản lý luyện đọc và kết quả.
+- `audio-core.js` xử lý PCM/WAV, `pcm-worklet.js` lấy mẫu trên audio thread, `mic-check.js` phục vụ trang kiểm tra mic. `app.js` điều phối lượt, ghi âm và TTS. `player.js` quản lý phát, cache mẫu, đối chiếu và menu. `voice-library.js` chọn giọng, `pronunciation.js` quản lý luyện đọc và kết quả, `session-tools.js` tổng hợp phiếu ôn tập phiên từ RAM.
 - Tách chức năng mới khỏi app.js. Giữ tương thích API, dùng lại pipeline audio, tránh framework nặng, không hardcode secret hoặc model triển khai. Dọn timer, track, URL và request khi hủy hay đổi phiên.
 
 ## Giới hạn

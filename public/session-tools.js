@@ -1,22 +1,6 @@
 'use strict';
-// Session-only learning recap (RAM-only) and Teacher Mode student personas.
-const personaStorageKey = 'lingua.studentPersona';
-const personas = globalThis.Lingua.studentPersonas || [];
+// RAM-only session recap for self-directed conversation practice.
 const coachNotes = {words:[], ideas:[]};
-
-function loadSavedPersona() {
-  try {
-    const saved = localStorage.getItem(personaStorageKey);
-    if (personas.some(p => p.id === saved)) return saved;
-  } catch {}
-  return personas[0]?.id || 'cooperative';
-}
-
-let activePersona = loadSavedPersona();
-
-function currentPersona() {
-  return personas.some(p => p.id === activePersona) ? activePersona : 'cooperative';
-}
 
 function clearSessionNotes() {
   coachNotes.words.length = 0;
@@ -34,46 +18,15 @@ function recordCoachNotes(kind, items) {
   }
 }
 
-const teacherBarEl = document.getElementById('teacherBar');
-const personaChoicesEl = document.getElementById('personaChoices');
-const personaHintEl = document.getElementById('personaHint');
 const openRecapEl = document.getElementById('openRecap');
-
-function renderPersonas() {
-  if (!personaChoicesEl || !personas.length) return;
-  personaChoicesEl.replaceChildren();
-  const selected = currentPersona();
-  for (const item of personas) {
-    const button = choiceButton(personaChoicesEl, item.name, () => {
-      if (button.disabled || activePersona === item.id) return;
-      activePersona = item.id;
-      try { localStorage.setItem(personaStorageKey, activePersona); } catch {}
-      renderPersonas();
-      status('Kiểu học sinh · ' + item.name);
-    });
-    button.setAttribute('aria-pressed', String(item.id === selected));
-    button.title = item.description;
-  }
-  const active = personas.find(p => p.id === selected) || personas[0];
-  if (personaHintEl && active) personaHintEl.textContent = active.description;
-}
 
 function syncSessionTools(locked) {
   const busy = locked || state === 'SPEAKING' || !!draft;
-  if (teacherBarEl) {
-    teacherBarEl.hidden = prefs.scenario !== 'teacher-mode' || !!draft || !!capture || opening || hands === 'active';
-  }
-  if (personaChoicesEl) {
-    for (const button of personaChoicesEl.children) button.disabled = busy || hands !== 'off';
-  }
   if (openRecapEl) openRecapEl.disabled = busy || hands !== 'off';
 }
 
 function buildRecapData() {
   const scenarioItem = scenarios.find(s => s.id === prefs.scenario) || scenarios[0];
-  const personaItem = prefs.scenario === 'teacher-mode'
-    ? personas.find(p => p.id === currentPersona())
-    : null;
   const exchanges = completed
     .filter(entry => entry?.turn && !entry.turn.deleted && entry.turn.conversationId === sessionId)
     .map(entry => {
@@ -119,7 +72,6 @@ function buildRecapData() {
     languageName: languages[prefs.language] || prefs.language,
     level: plan.currentLevel,
     scenarioName: scenarioItem.name,
-    personaName: personaItem?.name || '',
     exchanges,
     grammarItems,
     polishItems,
@@ -135,7 +87,7 @@ function formatRecapMarkdown(recap) {
     '# Phiếu ôn tập Lingua Talk',
     '',
     `- **Ngôn ngữ:** ${recap.languageName} · **Trình độ:** ${recap.level}`,
-    `- **Tình huống:** ${recap.scenarioName}${recap.personaName ? ' (' + recap.personaName + ')' : ''}`,
+    `- **Tình huống:** ${recap.scenarioName}`,
     `- **Số lượt hội thoại:** ${recap.exchanges.length}`
   ];
   if (recap.grammarItems.length) {
@@ -187,8 +139,7 @@ async function openRecap() {
   const d = await studio('Phiếu ôn tập phiên');
   if (!d) return;
   const recap = buildRecapData();
-  const summaryLine = `${recap.languageName} · ${recap.level} · ${recap.scenarioName}` +
-    (recap.personaName ? ` (${recap.personaName})` : '') + ` · ${recap.exchanges.length} lượt`;
+  const summaryLine = `${recap.languageName} · ${recap.level} · ${recap.scenarioName} · ${recap.exchanges.length} lượt`;
   d.append(part('p', 'studioNote', summaryLine));
 
   const pendingUrls = new Set();
@@ -254,7 +205,7 @@ async function openRecap() {
       block.append(card);
     }
     d.append(block);
-  } else if (recap.exchanges.length && prefs.scenario !== 'teacher-mode') {
+  } else if (recap.exchanges.length) {
     const block = part('section', 'recapBlock');
     block.append(part('p', 'studioNote', 'Các câu đã gửi chưa ghi nhận lỗi ngữ pháp hay gợi ý chỉnh diễn đạt.'));
     d.append(block);
@@ -289,6 +240,5 @@ async function openRecap() {
   d.append(part('small', 'studioNote', 'Phiếu chỉ tồn tại trong RAM của tab hiện tại và tự xóa khi đổi tình huống, làm mới hoặc đóng trang.'));
 }
 
-renderPersonas();
 if (openRecapEl) openRecapEl.onclick = () => openRecap();
 syncSessionTools(opening || !!capture || finalizing || working());

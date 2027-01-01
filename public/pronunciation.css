@@ -45,12 +45,6 @@
 .labEvidence[data-state=review]{border-color:#ce8a12;background:#fff8e9}
 .labEvidence p{font-size:14px;margin:8px 0 0}
 .studio input.labText{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccd2ed;border-radius:10px}
-#teacherBar{margin:0 auto 6px;max-width:620px}
-#teacherBar .coachTools{flex-wrap:wrap;gap:6px}
-#teacherBar button{background:#f1efff;color:#44389f;border:1px solid transparent;font-size:13px;padding:7px 11px;min-height:36px}
-#teacherBar button:hover,#teacherBar button:focus-visible{background:#e2deff}
-#teacherBar button[aria-pressed=true]{background:#e5e0ff;border-color:var(--ink);color:var(--ink);font-weight:600}
-#personaHint{display:block;margin-top:4px}
 .recapBlock{padding-top:14px;border-top:1px solid #dce0f3;margin-top:14px}
 .recapItem{padding:10px 14px;margin:8px 0;background:#f7f8fd;border-left:3px solid #5546df;border-radius:10px;overflow-wrap:anywhere}
 .recapItem.polish{border-color:#158567;background:#eefaf5}
